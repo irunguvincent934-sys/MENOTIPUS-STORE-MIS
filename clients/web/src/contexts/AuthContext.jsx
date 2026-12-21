@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { apiFetch } from '../lib/api';
 
 const AuthContext = createContext();
 
@@ -88,7 +89,7 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (username, password) => {
     try {
-      const response = await fetch('http://localhost:3001/users');
+      const response = await apiFetch('/users');
       const users = await response.json();
 
       // Find user by email or username
@@ -128,7 +129,7 @@ export const AuthProvider = ({ children }) => {
   const signup = async (userData) => {
     try {
       // Check if user already exists
-      const response = await fetch('http://localhost:3001/users');
+      const response = await apiFetch('/users');
       const users = await response.json();
 
       const existingUser = users.find(u => u.email === userData.email);
@@ -142,7 +143,7 @@ export const AuthProvider = ({ children }) => {
       }
       
       // Create new user
-      const newUserResponse = await fetch('http://localhost:3001/users', {
+      const newUserResponse = await apiFetch('/users', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -190,7 +191,7 @@ export const AuthProvider = ({ children }) => {
         updatedAt: new Date().toISOString()
       };
 
-      await fetch('http://localhost:3001/supportTickets', {
+      await apiFetch('/supportTickets', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -205,7 +206,7 @@ export const AuthProvider = ({ children }) => {
 
   const setPin = async (userId, pin) => {
     try {
-      const response = await fetch(`http://localhost:3001/users/${userId}`, {
+      const response = await apiFetch(`/users/${userId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'

@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh } from '../hooks/useLive';
 import {
   Package, Plus, Edit2, Trash2, Eye, Search, X, ChevronLeft, ChevronRight, Layers
 } from 'lucide-react';
 import { useInventory } from '../contexts/InventoryContext';
 import { useAppSettings } from '../contexts/AppSettingsContext';
 
-const API = 'http://localhost:3001';
 
 const Bundles = () => {
   const { products } = useInventory();
@@ -30,11 +31,12 @@ const Bundles = () => {
 
   const fetchBundles = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/bundles`);
+      const res = await apiFetch(`/bundles`);
       if (res.ok) setBundles(await res.json());
-    } catch { setBundles([]); }
+    } catch (e) { console.error('Failed to fetch bundles:', e); }
     finally { setLoading(false); }
   }, []);
+  useLiveRefresh('bundles', fetchBundles);
 
   useEffect(() => { fetchBundles(); }, [fetchBundles]);
 
@@ -67,15 +69,15 @@ const Bundles = () => {
     e.preventDefault();
     if (form.components.length === 0) { alert('Add at least one component'); return; }
     const payload = { ...form, sellingPrice: parseFloat(form.sellingPrice), createdAt: isEdit ? selected?.createdAt : new Date().toISOString().split('T')[0] };
-    const url = isEdit ? `${API}/bundles/${selected.id}` : `${API}/bundles`;
+    const url = isEdit ? `/bundles/${selected.id}` : `/bundles`;
     const method = isEdit ? 'PUT' : 'POST';
-    const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const res = await apiFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     if (res.ok) { await fetchBundles(); isEdit ? setShowEdit(false) : setShowAdd(false); setForm(EMPTY); }
   };
 
   const handleDelete = async (b) => {
     if (!window.confirm(`Delete bundle "${b.name}"?`)) return;
-    await fetch(`${API}/bundles/${b.id}`, { method: 'DELETE' });
+    await apiFetch(`/bundles/${b.id}`, { method: 'DELETE' });
     fetchBundles();
   };
 
@@ -190,10 +192,10 @@ const Bundles = () => {
                   <Eye className="h-3.5 w-3.5" /> View
                 </button>
                 <button onClick={() => openEdit(b)} className="flex-1 py-1.5 text-xs text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-700 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-900/20 flex items-center justify-center gap-1">
-                  <Edit2 className="h-3.5 w-3.5" /> Edit
+                  <Edit2 className="h-3.5 w-3.5" aria-hidden="true" /> Edit
                 </button>
-                <button onClick={() => handleDelete(b)} className="py-1.5 px-3 text-xs text-red-600 dark:text-red-400 border border-red-200 dark:border-red-700 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20">
-                  <Trash2 className="h-3.5 w-3.5" />
+                <button title="Delete" aria-label="Delete" onClick={() => handleDelete(b)} className="py-1.5 px-3 text-xs text-red-600 dark:text-red-400 border border-red-200 dark:border-red-700 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20">
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -239,7 +241,7 @@ const Bundles = () => {
             <FormField label="Description">
               <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className={INPUT} rows={2} />
             </FormField>
-            <ComponentForm />
+            {ComponentForm()}
             <div className="flex justify-end gap-3">
               <button type="button" onClick={() => setShowAdd(false)} className={BTN_SEC}>Cancel</button>
               <button type="submit" className={BTN_PRI}>Create Bundle</button>
@@ -272,7 +274,7 @@ const Bundles = () => {
             <FormField label="Description">
               <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className={INPUT} rows={2} />
             </FormField>
-            <ComponentForm />
+            {ComponentForm()}
             <div className="flex justify-end gap-3">
               <button type="button" onClick={() => setShowEdit(false)} className={BTN_SEC}>Cancel</button>
               <button type="submit" className={BTN_PRI}>Update Bundle</button>

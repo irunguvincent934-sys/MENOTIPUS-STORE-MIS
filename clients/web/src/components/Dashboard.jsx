@@ -9,7 +9,7 @@ import { useInventory } from '../contexts/InventoryContext';
 import { useSales } from '../contexts/SalesContext';
 import { useAppSettings } from '../contexts/AppSettingsContext';
 
-const Dashboard = () => {
+const Dashboard = ({ onNavigate }) => {
   const { products, getLowStockProducts, getOutOfStockProducts } = useInventory();
   const { sales, getSalesStats } = useSales();
   const { settings } = useAppSettings();
@@ -23,7 +23,7 @@ const Dashboard = () => {
 
   const formatCurrency = (amount) => {
     const symbol = { USD: '$', EUR: '€', GBP: '£', CAD: 'C$', KES: 'KSh', TZS: 'TSh', UGX: 'USh' }[settings.currency] || '$';
-    return `${symbol}${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return `${symbol}${Number(amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
 
   const calculateRealPercentageChanges = useCallback((currentData, previousData) => {
@@ -61,9 +61,13 @@ const Dashboard = () => {
       const saleDate = new Date(sale.date);
       return saleDate >= previousPeriodStart && saleDate < previousPeriodEnd;
     });
-    const previousProductCount = Math.max(0, currentProducts.length - Math.floor(Math.random() * 5));
+    // Products that already existed before the current period started
+    const previousProductCount = currentProducts.filter(p => {
+      const created = p.createdAt || p.dateAdded;
+      return !created || new Date(created) < rangeStart;
+    }).length;
     return {
-      revenue: previousSales.reduce((sum, sale) => sum + sale.total, 0),
+      revenue: previousSales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0),
       sales: previousSales.length,
       products: previousProductCount
     };
@@ -76,7 +80,7 @@ const Dashboard = () => {
 
   const memoizedStats = useMemo(() => {
     const totalProducts = products.length;
-    const totalRevenue = sales.reduce((sum, sale) => sum + sale.total, 0);
+    const totalRevenue = sales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
     const totalSales = sales.length;
     const currentData = { revenue: totalRevenue, sales: totalSales, products: totalProducts };
     const changes = calculateRealPercentageChanges(currentData, previousPeriodData);
@@ -121,13 +125,10 @@ const Dashboard = () => {
     }
   }, [memoizedStats]);
 
+  // Recompute the chart whenever sales change (live) — only the very first load shows a spinner
   useEffect(() => {
-    setIsLoading(true);
-    const timer = setTimeout(() => {
-      generateRevenueData();
-      setIsLoading(false);
-    }, 800);
-    return () => clearTimeout(timer);
+    generateRevenueData();
+    setIsLoading(false);
   }, [sales, timeRange]);
 
   const generateRevenueData = () => {
@@ -163,7 +164,7 @@ const Dashboard = () => {
           return saleWeekStart.toISOString().split('T')[0] === dateString;
         }
       });
-      const revenue = daySales.reduce((sum, sale) => sum + sale.total, 0);
+      const revenue = daySales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
       data.push({ name: displayLabel, revenue: parseFloat(revenue.toFixed(2)), sales: daySales.length });
     }
     setRevenueData(data);
@@ -718,7 +719,7 @@ const Dashboard = () => {
               Your metrics are outperforming 92% of similar businesses. 
               Want to unlock advanced growth analytics and AI-powered recommendations?
             </p>
-            <button className="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-8 py-4 rounded-2xl font-bold text-lg shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 flex items-center mx-auto">
+            <button onClick={() => onNavigate?.('subscriptions')} className="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-8 py-4 rounded-2xl font-bold text-lg shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 flex items-center mx-auto">
               <Rocket className="h-5 w-5 mr-3" />
               Upgrade to Growth Pro
             </button>

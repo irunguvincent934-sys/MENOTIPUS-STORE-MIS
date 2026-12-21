@@ -14,18 +14,22 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useStores } from '../contexts/StoresContext';
+import { useInventory } from '../contexts/InventoryContext';
+import { useSales } from '../contexts/SalesContext';
+import { useCustomers } from '../contexts/CustomerContext';
+import { useAppSettings } from '../contexts/AppSettingsContext';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import TrialCountdown from './TrialCountdown';
 
-const CompanyDashboard = ({ onSelectStore }) => {
+const CompanyDashboard = ({ onSelectStore, onNavigate }) => {
   const { user } = useAuth();
   const { stores } = useStores();
-  const [companyStats, setCompanyStats] = useState({
-    totalRevenue: 0,
-    totalOrders: 0,
-    totalProducts: 0,
-    totalCustomers: 0,
-    storesCount: 0
-  });
+  const { allProducts } = useInventory();
+  const { allSales } = useSales();
+  const { customers } = useCustomers();
+  const { settings } = useAppSettings();
+  const sym = { USD: '$', EUR: '€', GBP: '£', CAD: 'C$', KES: 'KSh', TZS: 'TSh', UGX: 'USh' }[settings?.currency] || '$';
+  const fmt = (n) => `${sym}${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
   // Filter stores that belong to this user's company
   // systems_admin and admin see ALL stores (god's view)
@@ -35,27 +39,39 @@ const CompanyDashboard = ({ onSelectStore }) => {
         user && (store.createdBy === user.id || (user.stores && user.stores.includes(store.id)))
       );
 
-  useEffect(() => {
-    // Calculate company-wide statistics
-    // In a real app, this would aggregate data from all stores in the company
-    const mockStats = {
-      totalRevenue: userStores.reduce((sum, store) => sum + (Math.random() * 10000), 0),
-      totalOrders: userStores.reduce((sum, store) => sum + Math.floor(Math.random() * 100), 0),
-      totalProducts: userStores.reduce((sum, store) => sum + Math.floor(Math.random() * 500), 0),
-      totalCustomers: userStores.reduce((sum, store) => sum + Math.floor(Math.random() * 200), 0),
-      storesCount: userStores.length
-    };
-    
-    setCompanyStats(mockStats);
-  }, [user, stores]); // Removed userStores from dependencies to avoid infinite loop
+  // Live company-wide statistics from the backend data
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const completedSales = allSales.filter(s => s.status !== 'refunded' && s.status !== 'voided');
+  const monthSales = completedSales.filter(s => (s.date || '').startsWith(thisMonth));
+  const companyStats = {
+    totalRevenue: completedSales.reduce((sum, s) => sum + (Number(s.total) || 0), 0),
+    totalOrders: completedSales.length,
+    totalProducts: allProducts.length,
+    totalCustomers: customers.length,
+    storesCount: userStores.length
+  };
 
   const stats = [
-    { title: 'Total Revenue', value: `$${companyStats.totalRevenue.toLocaleString(undefined, {maximumFractionDigits: 2})}`, change: '+12.5%', icon: DollarSign, color: 'text-green-500' },
-    { title: 'Total Orders', value: companyStats.totalOrders.toLocaleString(), change: '+8.2%', icon: ShoppingCart, color: 'text-blue-500' },
-    { title: 'Total Products', value: companyStats.totalProducts.toLocaleString(), change: '+3.1%', icon: Package, color: 'text-purple-500' },
-    { title: 'Total Customers', value: companyStats.totalCustomers.toLocaleString(), change: '+5.7%', icon: Users, color: 'text-yellow-500' },
-    { title: 'Stores', value: companyStats.storesCount, change: '+2', icon: Store, color: 'text-indigo-500' }
+    { title: 'Total Revenue', value: fmt(companyStats.totalRevenue), change: `${fmt(monthSales.reduce((s, x) => s + (Number(x.total) || 0), 0))} this month`, icon: DollarSign, color: 'text-green-500' },
+    { title: 'Total Orders', value: companyStats.totalOrders.toLocaleString(), change: `${monthSales.length} this month`, icon: ShoppingCart, color: 'text-blue-500' },
+    { title: 'Total Products', value: companyStats.totalProducts.toLocaleString(), change: `${allProducts.filter(p => p.stock <= p.minStock).length} low / out of stock`, icon: Package, color: 'text-purple-500' },
+    { title: 'Total Customers', value: companyStats.totalCustomers.toLocaleString(), change: `${customers.filter(c => (c.createdAt || '').startsWith(thisMonth)).length} new this month`, icon: Users, color: 'text-yellow-500' },
+    { title: 'Stores', value: companyStats.storesCount, change: `${stores.length} in total`, icon: Store, color: 'text-indigo-500' }
   ];
+
+  // Revenue for the last 6 months
+  const chartData = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - (5 - i));
+    const key = d.toISOString().slice(0, 7);
+    const monthly = completedSales.filter(s => (s.date || '').startsWith(key));
+    return {
+      month: d.toLocaleString(undefined, { month: 'short', year: '2-digit' }),
+      revenue: Math.round(monthly.reduce((s, x) => s + (Number(x.total) || 0), 0) * 100) / 100,
+      orders: monthly.length
+    };
+  });
 
   return (
     <div className="p-6">
@@ -97,7 +113,7 @@ const CompanyDashboard = ({ onSelectStore }) => {
             <Store className="mr-2 h-5 w-5 text-indigo-600" />
             Your Stores
           </h2>
-          <button className="flex items-center bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition">
+          <button onClick={() => onNavigate?.('stores')} className="flex items-center bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition">
             <Plus className="mr-2 h-5 w-5" />
             Add Store
           </button>
@@ -110,7 +126,7 @@ const CompanyDashboard = ({ onSelectStore }) => {
             <p className="text-gray-500 dark:text-gray-400 mb-4">
               You don't have any stores set up. Create your first store to get started.
             </p>
-            <button className="inline-flex items-center bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition">
+            <button onClick={() => onNavigate?.('stores')} className="inline-flex items-center bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition">
               <Plus className="mr-2 h-5 w-5" />
               Create Store
             </button>
@@ -149,15 +165,26 @@ const CompanyDashboard = ({ onSelectStore }) => {
           <BarChart3 className="mr-2 h-5 w-5 text-green-600" />
           Company Performance
         </h2>
-        <div className="h-80 flex items-center justify-center bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-          <div className="text-center">
-            <Activity className="h-12 w-12 mx-auto text-gray-400 dark:text-gray-500 mb-2" />
-            <p className="text-gray-500 dark:text-gray-400">Performance chart would appear here</p>
-            <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">
-              Aggregate data from all your stores
-            </p>
+        {completedSales.length === 0 ? (
+          <div className="h-80 flex items-center justify-center bg-gray-50 dark:bg-gray-700/50 rounded-lg">
+            <div className="text-center">
+              <Activity className="h-12 w-12 mx-auto text-gray-400 dark:text-gray-500 mb-2" />
+              <p className="text-gray-500 dark:text-gray-400">No sales recorded yet</p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="h-80">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                <XAxis dataKey="month" />
+                <YAxis />
+                <Tooltip formatter={(value, name) => (name === 'Revenue' ? fmt(value) : value)} />
+                <Bar dataKey="revenue" name="Revenue" fill="#2563eb" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
     </div>
   );

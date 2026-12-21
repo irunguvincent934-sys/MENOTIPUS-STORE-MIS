@@ -14,7 +14,8 @@ import {
   CheckCircle,
   Info,
   MessageSquare,
-  Store
+  Store,
+  X
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useInventory } from '../contexts/InventoryContext';
@@ -228,7 +229,7 @@ const Header = ({ user, onMenuClick, setActiveView, selectedStore, onStoreChange
         type: 'success',
         iconName: 'ShoppingCart',
         title: 'New Sale',
-        message: `Order #${sale.id} processed for $${sale.total.toFixed(2)}`,
+        message: `Order #${sale.id} processed for $${Number(sale.total || 0).toFixed(2)}`,
         time: new Date(sale.date),
         read: false,
         category: 'sales',
@@ -489,9 +490,17 @@ const Header = ({ user, onMenuClick, setActiveView, selectedStore, onStoreChange
 
           <div className="flex items-center space-x-4">
             {selectedStore && (
-              <div className="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 rounded-lg text-sm font-medium text-blue-800 dark:text-blue-300">
+              <div className="flex items-center px-3 py-1 bg-blue-100 dark:bg-blue-900/30 rounded-lg text-sm font-medium text-blue-800 dark:text-blue-300">
                 <Store className="inline mr-1 h-4 w-4" />
                 {selectedStore.name}
+                <button
+                  onClick={() => onStoreChange?.(null)}
+                  title="Exit store and return to the company dashboard"
+                  aria-label="Exit store"
+                  className="ml-2 rounded p-0.5 hover:bg-blue-200 dark:hover:bg-blue-800"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
               </div>
             )}
             <ThemeToggle />

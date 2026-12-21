@@ -2773,5 +2773,56 @@
       "createdAt": "2026-12-10 15:45:00",
       "attachments": []
     }
-  ]
+  ],
+  "cashierShifts": [
+    {
+      "id": 1,
+      "cashierId": 1,
+      "cashierName": "John Cashier",
+      "date": "2024-12-21",
+      "shiftStart": "09:00",
+      "shiftEnd": "17:00",
+      "openingCash": 500.00,
+      "closingCash": 1250.75,
+      "expectedCash": 1250.75,
+      "salesAmount": 750.75,
+      "expenses": [
+        { "id": 1, "description": "Staff lunch", "amount": 25.00, "date": "2024-12-21" }
+      ],
+      "transactions": [
+        { "id": 1, "type": "sale", "amount": 150.00, "time": "10:15", "customerId": null },
+        { "id": 2, "type": "sale", "amount": 89.99, "time": "10:45", "customerId": 1 },
+        { "id": 3, "type": "expense", "description": "Staff lunch", "amount": 25.00, "time": "12:30" },
+        { "id": 4, "type": "sale", "amount": 180.25, "time": "14:20", "customerId": 2 }
+      ],
+      "status": "closed",
+      "createdAt": "2024-12-21 08:55:00",
+      "closedAt": "2024-12-21 17:05:00"
+    },
+    {
+      "id": 2,
+      "cashierId": 2,
+      "cashierName": "Jane Cashier",
+      "date": "2024-12-21",
+      "shiftStart": "13:00",
+      "shiftEnd": "21:00",
+      "openingCash": 300.00,
+      "closingCash": 780.50,
+      "expectedCash": 780.50,
+      "salesAmount": 480.50,
+      "expenses": [
+        { "id": 1, "description": "Office supplies", "amount": 15.00, "date": "2024-12-21" }
+      ],
+      "transactions": [
+        { "id": 1, "type": "sale", "amount": 120.00, "time": "14:10", "customerId": 3 },
+        { "id": 2, "type": "sale", "amount": 95.75, "time": "15:30", "customerId": null },
+        { "id": 3, "type": "expense", "description": "Office supplies", "amount": 15.00, "time": "16:45" },
+        { "id": 4, "type": "sale", "amount": 180.25, "time": "18:15", "customerId": 1 }
+      ],
+      "status": "closed",
+      "createdAt": "2024-12-21 12:55:00",
+      "closedAt": "2024-12-21 21:02:00"
+    }
+  ],
+  "stockTransfers": []
 }

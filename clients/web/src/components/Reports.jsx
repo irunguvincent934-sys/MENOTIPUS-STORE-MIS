@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh } from '../hooks/useLive';
 import {
   Calendar, Download, TrendingUp, DollarSign, Package, Users, BarChart3, PieChart as PieChartIcon, FileDown,
   Layers, FileText, Receipt
@@ -35,15 +37,21 @@ const Reports = () => {
   const [expenses, setExpenses] = useState([]);
   const chartRef = useRef(null);
 
-  useEffect(() => {
-    fetch('http://localhost:3001/expenses').then(r => r.ok ? r.json() : []).then(setExpenses).catch(() => setExpenses([]));
+  const fetchExpenses = useCallback(() => {
+    apiFetch('/expenses')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (data) setExpenses(data); })
+      .catch(e => console.error('Failed to fetch expenses:', e));
   }, []);
+
+  useEffect(() => { fetchExpenses(); }, [fetchExpenses]);
+  useLiveRefresh('expenses', fetchExpenses);
 
   const salesStats = getSalesStats();
 
   const formatPrice = (amount) => {
     const symbol = { USD: '$', EUR: '€', GBP: '£', CAD: 'C$', KES: 'KSh', TZS: 'TSh', UGX: 'USh' }[settings.currency] || '$';
-    return `${symbol}${amount.toFixed(2)}`;
+    return `${symbol}${Number(amount || 0).toFixed(2)}`;
   };
 
   useEffect(() => {

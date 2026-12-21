@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh } from '../hooks/useLive';
 import {
   Check, X, Star, Crown, Zap, Shield, Users, ChevronDown, ChevronUp,
   Building2, Calendar, AlertCircle, CheckCircle, Lock, Unlock, Settings
@@ -28,12 +30,15 @@ const Subscriptions = () => {
   const [success, setSuccess] = useState('');
   const [expandedPlan, setExpandedPlan] = useState(null);
 
-  useEffect(() => {
-    fetch('http://localhost:3001/users')
-      .then(r => r.ok ? r.json() : [])
-      .then(setUsers)
-      .catch(() => setUsers([]));
+  const fetchUsers = useCallback(() => {
+    apiFetch('/users')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (data) setUsers(data); })
+      .catch(e => console.error('Failed to fetch users:', e));
   }, []);
+
+  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+  useLiveRefresh('users', fetchUsers);
 
   const handleActivate = async (e) => {
     e.preventDefault();

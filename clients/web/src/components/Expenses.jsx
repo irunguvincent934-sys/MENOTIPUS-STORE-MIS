@@ -1,4 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import * as XLSX from 'xlsx';
+import { api } from '../lib/api';
+import { useLiveCollection } from '../hooks/useLive';
+import { useAuth } from '../contexts/AuthContext';
+import { useAppSettings } from '../contexts/AppSettingsContext';
 import {
   Search, Plus, Filter, Edit2, Trash2, Download, Upload, Eye, Calendar,
   AlertTriangle, Package, FileText, ChevronLeft, ChevronRight, MoreVertical,
@@ -8,54 +13,12 @@ import {
 
 const Expenses = () => {
   // State management
-  const [expenses, setExpenses] = useState([
-    {
-      id: 1,
-      date: '2024-12-21',
-      type: 'shipping',
-      category: 'Shipping & Logistics',
-      description: 'Delivery charges for inventory shipment',
-      amount: 250.00,
-      vendor: 'Express Courier Service',
-      receiptNumber: 'EXP-001',
-      paidBy: 'Company Account',
-      status: 'approved',
-      addedBy: 'John Admin',
-      createdAt: '2024-12-21 10:30:00',
-      attachments: ['invoice.pdf']
-    },
-    {
-      id: 2,
-      date: '2024-12-20',
-      type: 'tax',
-      category: 'VAT Payment',
-      description: 'Monthly VAT payment to KRA',
-      amount: 1200.00,
-      vendor: 'Kenya Revenue Authority',
-      receiptNumber: 'KRA-2024-12',
-      paidBy: 'Company Account',
-      status: 'paid',
-      addedBy: 'Jane Manager',
-      createdAt: '2024-12-20 14:15:00',
-      attachments: ['vat_return.pdf']
-    },
-    {
-      id: 3,
-      date: '2024-12-19',
-      type: 'miscellaneous',
-      category: 'Staff Lunch',
-      description: 'Team lunch for end of quarter celebration',
-      amount: 85.50,
-      vendor: 'Local Restaurant',
-      receiptNumber: 'LNC-019',
-      paidBy: 'Cash',
-      status: 'approved',
-      addedBy: 'Bob Supervisor',
-      createdAt: '2024-12-19 13:45:00',
-      attachments: ['receipt.jpg']
-    }
-  ]);
-  
+  // Expenses are stored in the backend (db.json -> expenses) and kept live
+  const { data: expenses, loading } = useLiveCollection('/expenses');
+  const { user } = useAuth();
+  const { settings } = useAppSettings();
+  const [saving, setSaving] = useState(false);
+
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
@@ -132,9 +95,10 @@ const Expenses = () => {
 
   // Filter expenses based on search criteria
   const filteredExpenses = expenses.filter(expense => {
-    const matchesSearch = expense.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         expense.vendor.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         expense.receiptNumber.toLowerCase().includes(searchTerm.toLowerCase());
+    const term = searchTerm.toLowerCase();
+    const matchesSearch = (expense.description || '').toLowerCase().includes(term) ||
+                         (expense.vendor || '').toLowerCase().includes(term) ||
+                         (expense.receiptNumber || '').toLowerCase().includes(term);
     const matchesCategory = !selectedCategory || expense.category === selectedCategory;
     const matchesType = !selectedType || expense.type === selectedType;
     
@@ -170,14 +134,14 @@ const Expenses = () => {
   const totalPages = Math.ceil(sortedExpenses.length / itemsPerPage);
 
   // Calculate totals
-  const totalExpenses = sortedExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const totalExpenses = sortedExpenses.reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0);
   const monthlyExpenses = sortedExpenses
     .filter(exp => new Date(exp.date).getMonth() === new Date().getMonth())
-    .reduce((sum, exp) => sum + exp.amount, 0);
+    .reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0);
 
   // Calculate top 10 expenses by amount
   const top10Expenses = [...expenses]
-    .sort((a, b) => b.amount - a.amount)
+    .sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0))
     .slice(0, 10);
   const maxExpenseAmount = top10Expenses.length > 0 ? top10Expenses[0].amount : 0;
 
@@ -215,45 +179,93 @@ const Expenses = () => {
     setShowViewModal(true);
   };
 
-  const handleDelete = (expense) => {
-    if (window.confirm(`Are you sure you want to delete expense: ${expense.description}?`)) {
-      setExpenses(expenses.filter(item => item.id !== expense.id));
+  const handleDelete = async (expense) => {
+    if (!window.confirm(`Are you sure you want to delete expense: ${expense.description}?`)) return;
+    try {
+      await api.del(`/expenses/${expense.id}`);
+    } catch (err) {
+      alert(`Failed to delete expense: ${err.message}`);
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (showAddModal) {
-      const newExpense = {
-        ...selectedExpense,
-        id: Math.max(...expenses.map(e => e.id), 0) + 1,
-        createdAt: new Date().toISOString().replace('T', ' ').substring(0, 19),
-        addedBy: 'Current User' // This would come from auth context
-      };
-      setExpenses([...expenses, newExpense]);
-    } else {
-      setExpenses(expenses.map(item => item.id === selectedExpense.id ? selectedExpense : item));
+    const payload = {
+      ...selectedExpense,
+      amount: parseFloat(selectedExpense.amount) || 0
+    };
+    setSaving(true);
+    try {
+      if (showAddModal) {
+        delete payload.id;
+        await api.post('/expenses', {
+          ...payload,
+          createdAt: new Date().toISOString().replace('T', ' ').substring(0, 19),
+          addedBy: user?.name || user?.username || 'Unknown'
+        });
+      } else {
+        await api.put(`/expenses/${selectedExpense.id}`, payload);
+      }
+      setShowAddModal(false);
+      setShowEditModal(false);
+    } catch (err) {
+      alert(`Failed to save expense: ${err.message}`);
+    } finally {
+      setSaving(false);
     }
-    setShowAddModal(false);
-    setShowEditModal(false);
   };
+
+  const exportRows = () => sortedExpenses.map(exp => ({
+    ID: exp.id,
+    Date: exp.date,
+    Type: exp.type,
+    Category: exp.category,
+    Description: exp.description,
+    Vendor: exp.vendor,
+    Amount: exp.amount,
+    'Receipt #': exp.receiptNumber,
+    'Paid By': exp.paidBy,
+    Status: exp.status,
+    'Added By': exp.addedBy
+  }));
 
   const exportToExcel = () => {
-    // Export functionality would go here
-    alert('Export to Excel functionality would be implemented here');
+    const rows = exportRows();
+    if (rows.length === 0) { alert('No expenses to export'); return; }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Expenses');
+    XLSX.writeFile(wb, `expenses-${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
   const exportToCSV = () => {
-    // Export functionality would go here
-    alert('Export to CSV functionality would be implemented here');
+    const rows = exportRows();
+    if (rows.length === 0) { alert('No expenses to export'); return; }
+    const csv = XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(rows));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `expenses-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
   };
 
   const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount);
+    try {
+      return new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency: settings?.currency || 'USD',
+      }).format(Number(amount) || 0);
+    } catch {
+      return `${settings?.currency || ''} ${(Number(amount) || 0).toFixed(2)}`;
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -342,7 +354,7 @@ const Expenses = () => {
             Top 10 Highest Expenses
           </h2>
           <span className="text-sm text-gray-600 dark:text-gray-400">
-            Total: {formatCurrency(top10Expenses.reduce((sum, exp) => sum + exp.amount, 0))}
+            Total: {formatCurrency(top10Expenses.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0))}
           </span>
         </div>
         {top10Expenses.length === 0 ? (
@@ -527,7 +539,7 @@ const Expenses = () => {
                           ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300'
                           : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
                       }`}>
-                        {expense.status.charAt(0).toUpperCase() + expense.status.slice(1)}
+                        {(expense.status || 'pending').charAt(0).toUpperCase() + (expense.status || 'pending').slice(1)}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
@@ -774,9 +786,10 @@ const Expenses = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-800 rounded-md"
+                  disabled={saving}
+                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-800 rounded-md disabled:opacity-50"
                 >
-                  {showEditModal ? 'Update Expense' : 'Add Expense'}
+                  {saving ? 'Saving...' : showEditModal ? 'Update Expense' : 'Add Expense'}
                 </button>
               </div>
             </form>

@@ -421,7 +421,7 @@ const Suppliers = () => {
                       )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm text-gray-900 dark:text-white">${order.total.toFixed(2)}</div>
+                      <div className="text-sm text-gray-900 dark:text-white">${Number(order.total ?? order.totalAmount ?? 0).toFixed(2)}</div>
                       <div className="text-xs text-gray-500 dark:text-gray-400">{order.items.length} items</div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
@@ -649,7 +649,7 @@ const Suppliers = () => {
                                 <p className="text-sm text-gray-500 dark:text-gray-400">SKU: {product.sku}</p>
                               </div>
                               <div className="text-right">
-                                <p className="font-medium text-gray-900 dark:text-white">${product.costPrice.toFixed(2)}</p>
+                                <p className="font-medium text-gray-900 dark:text-white">${Number(product.costPrice || 0).toFixed(2)}</p>
                                 <p className="text-xs text-gray-500 dark:text-gray-400">Stock: {product.stock}</p>
                               </div>
                             </div>
@@ -709,10 +709,10 @@ const Suppliers = () => {
                               <div className="text-sm text-gray-900 dark:text-white">{item.quantity}</div>
                             </td>
                             <td className="px-4 py-2 whitespace-nowrap">
-                              <div className="text-sm text-gray-900 dark:text-white">${item.unitPrice.toFixed(2)}</div>
+                              <div className="text-sm text-gray-900 dark:text-white">${Number(item.unitPrice ?? item.unitCost ?? 0).toFixed(2)}</div>
                             </td>
                             <td className="px-4 py-2 whitespace-nowrap">
-                              <div className="text-sm font-medium text-gray-900 dark:text-white">${item.total.toFixed(2)}</div>
+                              <div className="text-sm font-medium text-gray-900 dark:text-white">${Number(item.total || 0).toFixed(2)}</div>
                             </td>
                             <td className="px-4 py-2 whitespace-nowrap">
                               <button
@@ -730,7 +730,7 @@ const Suppliers = () => {
                         <tr className="bg-gray-50 dark:bg-gray-700">
                           <td colSpan="3" className="px-4 py-2 text-right font-medium text-gray-900 dark:text-white">Order Total:</td>
                           <td className="px-4 py-2 text-sm font-bold text-gray-900 dark:text-white">
-                            ${poFormData.items.reduce((sum, item) => sum + item.total, 0).toFixed(2)}
+                            ${poFormData.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0).toFixed(2)}
                           </td>
                           <td></td>
                         </tr>

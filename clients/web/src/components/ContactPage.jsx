@@ -1,5 +1,6 @@
 // src/components/ContactPage.jsx
 import React, { useState } from 'react';
+import { apiFetch } from '../lib/api';
 import { Mail, Phone, MapPin, Send, AlertCircle, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useAppSettings } from '../contexts/AppSettingsContext';
 
@@ -38,7 +39,7 @@ const ContactPage = () => {
         respondedAt: null
       };
 
-      const response = await fetch('http://localhost:3001/supportTickets', {
+      const response = await apiFetch('/supportTickets', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

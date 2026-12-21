@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh } from '../hooks/useLive';
 import {
   CreditCard, Search, Plus, Eye, Trash2, X, ChevronLeft, ChevronRight,
   AlertTriangle, CheckCircle, Clock, DollarSign, Users
@@ -6,7 +8,6 @@ import {
 import { useAppSettings } from '../contexts/AppSettingsContext';
 import { useInventory } from '../contexts/InventoryContext';
 
-const API = 'http://localhost:3001';
 
 const statusColor = {
   active: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
@@ -39,7 +40,7 @@ const Layaway = () => {
 
   const fetchAgreements = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/layaway`);
+      const res = await apiFetch(`/layaway`);
       if (res.ok) {
         let data = await res.json();
         const today = new Date().toISOString().split('T')[0];
@@ -49,11 +50,12 @@ const Layaway = () => {
         }));
         setAgreements(data);
       }
-    } catch { setAgreements([]); }
+    } catch (e) { console.error('Failed to fetch layaway agreements:', e); }
     finally { setLoading(false); }
   }, []);
 
   useEffect(() => { fetchAgreements(); }, [fetchAgreements]);
+  useLiveRefresh('layaway', fetchAgreements);
 
   const filtered = agreements.filter(a => {
     const matchSearch = a.customerName?.toLowerCase().includes(search.toLowerCase()) || a.customerPhone?.includes(search);
@@ -85,29 +87,29 @@ const Layaway = () => {
       ...form,
       totalAmount: formTotal,
       depositPaid: deposit,
-      balanceDue: formTotal - deposit,
+      balanceDue: Math.max(0, Math.round((formTotal - deposit) * 100) / 100),
       status: 'active',
       createdAt: new Date().toISOString().split('T')[0],
       payments: deposit > 0 ? [{ id: 1, amount: deposit, method: 'cash', date: new Date().toISOString().split('T')[0], note: 'Initial deposit' }] : []
     };
-    const res = await fetch(`${API}/layaway`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const res = await apiFetch(`/layaway`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     if (res.ok) { await fetchAgreements(); setShowAdd(false); setForm({ customerName: '', customerPhone: '', dueDate: '', items: [], depositPaid: '' }); }
   };
 
   const handleRecordPayment = async (e) => {
     e.preventDefault();
     const amount = parseFloat(paymentForm.amount);
-    const newBalance = Math.max(0, (selected.balanceDue || 0) - amount);
+    const newBalance = Math.max(0, Math.round(((selected.balanceDue || 0) - amount) * 100) / 100);
     const newPayment = { id: Date.now(), amount, method: paymentForm.method, date: new Date().toISOString().split('T')[0], note: paymentForm.note };
     const newStatus = newBalance === 0 ? 'completed' : selected.status;
-    const updated = { ...selected, balanceDue: newBalance, depositPaid: selected.depositPaid + amount, status: newStatus, payments: [...(selected.payments || []), newPayment] };
-    const res = await fetch(`${API}/layaway/${selected.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) });
+    const updated = { ...selected, balanceDue: newBalance, depositPaid: Math.round(((selected.depositPaid || 0) + amount) * 100) / 100, status: newStatus, payments: [...(selected.payments || []), newPayment] };
+    const res = await apiFetch(`/layaway/${selected.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) });
     if (res.ok) { await fetchAgreements(); setShowPayment(false); setSelected(null); setPaymentForm({ amount: '', method: 'cash', note: '' }); }
   };
 
   const handleDelete = async (a) => {
     if (!window.confirm(`Cancel layaway for ${a.customerName}?`)) return;
-    await fetch(`${API}/layaway/${a.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'cancelled' }) });
+    await apiFetch(`/layaway/${a.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'cancelled' }) });
     fetchAgreements();
   };
 
@@ -198,12 +200,12 @@ const Layaway = () => {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <button onClick={() => { setSelected(a); setShowView(true); }} className="text-blue-600 dark:text-blue-400"><Eye className="h-4 w-4" /></button>
+                      <button title="View" aria-label="View" onClick={() => { setSelected(a); setShowView(true); }} className="text-blue-600 dark:text-blue-400"><Eye className="h-4 w-4" aria-hidden="true" /></button>
                       {(a.status === 'active' || a.status === 'overdue') && (
-                        <button onClick={() => { setSelected(a); setShowPayment(true); }} className="text-green-600 dark:text-green-400 text-xs font-medium px-2 py-0.5 border border-green-400 rounded">Pay</button>
+                        <button title="Record payment" onClick={() => { setSelected(a); setShowPayment(true); }} className="text-green-600 dark:text-green-400 text-xs font-medium px-2 py-0.5 border border-green-400 rounded">Pay</button>
                       )}
                       {a.status !== 'cancelled' && a.status !== 'completed' && (
-                        <button onClick={() => handleDelete(a)} className="text-red-600 dark:text-red-400"><Trash2 className="h-4 w-4" /></button>
+                        <button title="Delete" aria-label="Delete" onClick={() => handleDelete(a)} className="text-red-600 dark:text-red-400"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
                       )}
                     </div>
                   </td>

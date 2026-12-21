@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { api } from '../lib/api';
 import {
   Search, Plus, Filter, Edit2, Trash2, AlertTriangle, Package, Eye, Barcode, Calendar, Loader, AlertCircle, Upload, Scale, RotateCcw, FileText, ImageIcon, X
 } from 'lucide-react';
@@ -46,6 +47,8 @@ const ProductThumbnail = ({ product, size = 'sm' }) => {
 };
 import { useInventory } from '../contexts/InventoryContext';
 import { useAppSettings } from '../contexts/AppSettingsContext';
+import { useAuth } from '../contexts/AuthContext';
+import { useSuppliers } from '../contexts/SuppliersContext';
 import * as XLSX from 'xlsx';
 import stringSimilarity from 'string-similarity';
 
@@ -61,7 +64,25 @@ const Inventory = () => {
     bulkAddProducts
   } = useInventory();
   const { settings } = useAppSettings();
+  const { user } = useAuth();
+  const { createPurchaseOrder } = useSuppliers();
   const currentCurrency = settings?.currency || 'USD';
+
+  // Create a pending purchase order for a reorder suggestion (visible on the Suppliers page)
+  const handleDraftPO = async (p) => {
+    const unitPrice = Number(p.costPrice) || 0;
+    const result = await createPurchaseOrder({
+      supplierId: p.supplierId || '',
+      items: [{ productId: p.id, productName: p.name, quantity: p.suggestedQty, unitPrice, total: unitPrice * p.suggestedQty }],
+      total: unitPrice * p.suggestedQty,
+      expectedDelivery: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      notes: `Draft created from reorder suggestion for ${p.name}`,
+      createdBy: user?.name || 'Unknown User'
+    });
+    alert(result.success
+      ? `Draft PO ${result.order.poNumber} created for ${p.name}: ${p.suggestedQty} units. Review it on the Suppliers page.`
+      : 'Failed to create draft purchase order.');
+  };
 
   const formatCurrency = (amount) => {
     const currencySymbols = { USD: '$', EUR: '€', GBP: '£', CAD: 'C$', KES: 'KSh', TZS: 'TSh', UGX: 'USh' };
@@ -469,9 +490,16 @@ const Inventory = () => {
       adjustedBy: user?.name || 'System',
       timestamp: new Date().toISOString()
     };
-    const logs = JSON.parse(localStorage.getItem('stockAdjustments') || '[]');
-    localStorage.setItem('stockAdjustments', JSON.stringify([...logs, adjustmentLog]));
-    await updateProduct(adjustProduct.id, { stock: newStock });
+    const result = await updateProduct(adjustProduct.id, { stock: newStock });
+    if (!result?.success) {
+      alert(result?.message || 'Failed to adjust stock');
+      return;
+    }
+    try {
+      await api.post('/stockAdjustments', { ...adjustmentLog, productName: adjustProduct.name, previousStock: adjustProduct.stock });
+    } catch (err) {
+      console.error('Failed to record stock adjustment:', err);
+    }
     setShowAdjustModal(false);
     setAdjustData({ type: 'add', quantity: '', reason: 'sold', note: '' });
   };
@@ -599,7 +627,7 @@ const Inventory = () => {
                 <div className="flex items-center gap-2">
                   <span className="text-blue-700 dark:text-blue-300">Suggest order: <strong>{p.suggestedQty} units</strong></span>
                   <button
-                    onClick={() => alert(`Draft PO created for ${p.name}: ${p.suggestedQty} units\n(Connect to Suppliers page to send)`)}
+                    onClick={() => handleDraftPO(p)}
                     className="px-2 py-0.5 bg-blue-600 text-white text-xs rounded hover:bg-blue-700"
                   >
                     Draft PO
@@ -735,6 +763,7 @@ const Inventory = () => {
                             setShowAdjustModal(true);
                           }}
                           className="text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-300"
+                          title="Adjust stock"
                         >
                           <RotateCcw className="h-4 w-4" />
                         </button>

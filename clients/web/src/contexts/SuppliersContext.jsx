@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh, useStableSetter } from '../hooks/useLive';
 
 const SuppliersContext = createContext();
 
@@ -14,37 +16,42 @@ export const SuppliersProvider = ({ children }) => {
   const [suppliers, setSuppliers] = useState([]);
   const [purchaseOrders, setPurchaseOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const setSuppliersStable = useStableSetter(setSuppliers);
+  const setPurchaseOrdersStable = useStableSetter(setPurchaseOrders);
 
-  useEffect(() => {
-    fetchSuppliers();
-    fetchPurchaseOrders();
-  }, []);
-
-  const fetchSuppliers = async () => {
+  const fetchSuppliers = useCallback(async () => {
     try {
-      const response = await fetch('http://localhost:3001/suppliers');
+      const response = await apiFetch('/suppliers');
       const data = await response.json();
-      setSuppliers(data);
+      setSuppliersStable(data);
     } catch (error) {
       console.error('Failed to fetch suppliers:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [setSuppliersStable]);
 
-  const fetchPurchaseOrders = async () => {
+  const fetchPurchaseOrders = useCallback(async () => {
     try {
-      const response = await fetch('http://localhost:3001/purchaseOrders');
+      const response = await apiFetch('/purchaseOrders');
       const data = await response.json();
-      setPurchaseOrders(data.sort((a, b) => new Date(b.date) - new Date(a.date)));
+      setPurchaseOrdersStable(data.sort((a, b) => new Date(b.date) - new Date(a.date)));
     } catch (error) {
       console.error('Failed to fetch purchase orders:', error);
     }
-  };
+  }, [setPurchaseOrdersStable]);
+
+  useEffect(() => {
+    fetchSuppliers();
+    fetchPurchaseOrders();
+  }, [fetchSuppliers, fetchPurchaseOrders]);
+
+  useLiveRefresh('suppliers', fetchSuppliers);
+  useLiveRefresh('purchaseOrders', fetchPurchaseOrders);
 
   const addSupplier = async (supplier) => {
     try {
-      const response = await fetch('http://localhost:3001/suppliers', {
+      const response = await apiFetch('/suppliers', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -70,7 +77,7 @@ export const SuppliersProvider = ({ children }) => {
 
   const updateSupplier = async (id, updates) => {
     try {
-      const response = await fetch(`http://localhost:3001/suppliers/${id}`, {
+      const response = await apiFetch(`/suppliers/${id}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -96,7 +103,7 @@ export const SuppliersProvider = ({ children }) => {
 
   const deleteSupplier = async (id) => {
     try {
-      const response = await fetch(`http://localhost:3001/suppliers/${id}`, {
+      const response = await apiFetch(`/suppliers/${id}`, {
         method: 'DELETE',
       });
 
@@ -115,7 +122,7 @@ export const SuppliersProvider = ({ children }) => {
     const poNumber = `PO-${new Date().getFullYear()}-${String(purchaseOrders.length + 1).padStart(3, '0')}`;
     
     try {
-      const response = await fetch('http://localhost:3001/purchaseOrders', {
+      const response = await apiFetch('/purchaseOrders', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -147,7 +154,7 @@ export const SuppliersProvider = ({ children }) => {
     }
 
     try {
-      const response = await fetch(`http://localhost:3001/purchaseOrders/${id}`, {
+      const response = await apiFetch(`/purchaseOrders/${id}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',

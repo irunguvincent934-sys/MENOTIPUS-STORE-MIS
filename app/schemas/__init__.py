@@ -1,12 +1,21 @@
 """Marshmallow schemas for request/response validation."""
 
-from marshmallow import Schema, fields, validate, validates, validates_schema, ValidationError
-from datetime import datetime, date
+import json
+from datetime import datetime
+
+from marshmallow import (
+    Schema,
+    ValidationError,
+    fields,
+    validate,
+    validates,
+    validates_schema,
+)
 
 
 class UserSchema(Schema):
     """Schema for User serialization/deserialization."""
-    
+
     id = fields.Int(dump_only=True)
     username = fields.Str(required=True, validate=validate.Length(min=3, max=80))
     email = fields.Email(required=True)
@@ -16,13 +25,26 @@ class UserSchema(Schema):
     first_name = fields.Str()
     last_name = fields.Str()
     phone = fields.Str()
-    role = fields.Str(required=True, validate=validate.OneOf([
-        'admin', 'cashier', 'manager', 'owner', 'engineer', 'supervisor', 'systems_admin'
-    ]))
-    status = fields.Str(validate=validate.OneOf(['active', 'inactive', 'suspended']))
+    role = fields.Str(
+        required=True,
+        validate=validate.OneOf(
+            [
+                "admin",
+                "cashier",
+                "manager",
+                "owner",
+                "engineer",
+                "supervisor",
+                "systems_admin",
+            ]
+        ),
+    )
+    status = fields.Str(validate=validate.OneOf(["active", "inactive", "suspended"]))
     pin = fields.Str(load_only=True, validate=validate.Length(min=4, max=10))
     pin_set = fields.Bool(dump_only=True)
-    trial_status = fields.Str(validate=validate.OneOf(['active', 'unlimited', 'extended', 'expired']))
+    trial_status = fields.Str(
+        validate=validate.OneOf(["active", "unlimited", "extended", "expired"])
+    )
     trial_end_date = fields.DateTime()
     is_company_account = fields.Bool()
     allowed_roles = fields.List(fields.Str())
@@ -34,48 +56,48 @@ class UserSchema(Schema):
 
 class UserLoginSchema(Schema):
     """Schema for user login."""
-    
+
     username = fields.Str(required=True)
     password = fields.Str(required=True)
 
 
 class UserPINSchema(Schema):
     """Schema for PIN verification."""
-    
+
     pin = fields.Str(required=True, validate=validate.Length(min=4, max=10))
 
 
 class StoreSchema(Schema):
     """Schema for Store serialization/deserialization."""
-    
+
     id = fields.Int(dump_only=True)
     name = fields.Str(required=True, validate=validate.Length(min=2, max=100))
     code = fields.Str(validate=validate.Length(max=20))
     address = fields.Str()
     phone = fields.Str()
     email = fields.Email()
-    status = fields.Str(validate=validate.OneOf(['active', 'inactive', 'closed']))
+    status = fields.Str(validate=validate.OneOf(["active", "inactive", "closed"]))
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True)
 
 
 class SupplierSchema(Schema):
     """Schema for Supplier serialization/deserialization."""
-    
+
     id = fields.Int(dump_only=True)
     name = fields.Str(required=True, validate=validate.Length(min=2, max=150))
     email = fields.Email()
     phone = fields.Str()
     address = fields.Str()
     contact_person = fields.Str()
-    status = fields.Str(validate=validate.OneOf(['active', 'inactive']))
+    status = fields.Str(validate=validate.OneOf(["active", "inactive"]))
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True)
 
 
 class ProductSchema(Schema):
     """Schema for Product serialization/deserialization."""
-    
+
     id = fields.Int(dump_only=True)
     name = fields.Str(required=True, validate=validate.Length(min=2, max=150))
     category = fields.Str()
@@ -89,28 +111,36 @@ class ProductSchema(Schema):
     min_stock = fields.Int()
     base_unit = fields.Str()
     sell_units = fields.List(fields.Str())
-    conversion_factors = fields.Dict()
+    # Stored as a JSON string in a Text column
+    conversion_factors = fields.Function(
+        lambda p: (
+            json.loads(p.conversion_factors or "{}")
+            if isinstance(p.conversion_factors, str)
+            else p.conversion_factors
+        ),
+        deserialize=dict,
+    )
     supplier_id = fields.Int()
     store_id = fields.Int()
-    status = fields.Str(validate=validate.OneOf(['active', 'inactive', 'discontinued']))
+    status = fields.Str(validate=validate.OneOf(["active", "inactive", "discontinued"]))
     date_added = fields.Date()
     created_at = fields.DateTime(dump_only=True)
     updated_at = fields.DateTime(dump_only=True)
-    
+
     # Computed fields
     is_low_stock = fields.Bool(dump_only=True)
 
 
 class ProductStockUpdateSchema(Schema):
     """Schema for updating product stock."""
-    
+
     stock = fields.Int(required=True, validate=validate.Range(min=0))
     reason = fields.Str()
 
 
 class SaleItemSchema(Schema):
     """Schema for Sale Item."""
-    
+
     id = fields.Int(dump_only=True)
     product_id = fields.Int(required=True)
     product_name = fields.Str(dump_only=True)
@@ -122,15 +152,19 @@ class SaleItemSchema(Schema):
 
 class SaleSchema(Schema):
     """Schema for Sale serialization/deserialization."""
-    
+
     id = fields.Int(dump_only=True)
     invoice_number = fields.Str(dump_only=True)
     subtotal = fields.Decimal(places=2)
     tax = fields.Decimal(places=2)
     discount = fields.Decimal(places=2)
     total = fields.Decimal(required=True, places=2)
-    payment_method = fields.Str(validate=validate.OneOf(['cash', 'card', 'mobile', 'credit']))
-    payment_status = fields.Str(validate=validate.OneOf(['completed', 'pending', 'refunded']))
+    payment_method = fields.Str(
+        validate=validate.OneOf(["cash", "card", "mobile", "credit"])
+    )
+    payment_status = fields.Str(
+        validate=validate.OneOf(["completed", "pending", "refunded"])
+    )
     user_id = fields.Int()
     cashier_name = fields.Str(dump_only=True)
     store_id = fields.Int()
@@ -144,26 +178,28 @@ class SaleSchema(Schema):
 
 class SaleCreateSchema(Schema):
     """Schema for creating a new sale."""
-    
+
     items = fields.List(fields.Dict(), required=True)
-    payment_method = fields.Str(validate=validate.OneOf(['cash', 'card', 'mobile', 'credit']))
+    payment_method = fields.Str(
+        validate=validate.OneOf(["cash", "card", "mobile", "credit"])
+    )
     discount = fields.Decimal(places=2)
     store_id = fields.Int()
-    
-    @validates('items')
+
+    @validates("items")
     def validate_items(self, items):
         if not items:
-            raise ValidationError('Sale must have at least one item')
+            raise ValidationError("Sale must have at least one item")
         for item in items:
-            if 'product_id' not in item:
-                raise ValidationError('Each item must have a product_id')
-            if 'quantity' not in item or item['quantity'] < 1:
-                raise ValidationError('Each item must have a valid quantity')
+            if "product_id" not in item:
+                raise ValidationError("Each item must have a product_id")
+            if "quantity" not in item or item["quantity"] < 1:
+                raise ValidationError("Each item must have a valid quantity")
 
 
 class DashboardSchema(Schema):
     """Schema for dashboard statistics."""
-    
+
     total_sales = fields.Decimal(places=2, dump_only=True)
     today_sales = fields.Decimal(places=2, dump_only=True)
     total_products = fields.Int(dump_only=True)

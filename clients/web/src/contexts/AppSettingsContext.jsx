@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { api } from '../lib/api';
+import { useLiveRefresh } from '../hooks/useLive';
 
 const AppSettingsContext = createContext();
 
@@ -10,52 +12,82 @@ export const useAppSettings = () => {
   return context;
 };
 
+const DEFAULT_SETTINGS = {
+  currency: 'USD',
+  receiptFooter: 'Thank you for shopping with us!',
+  autoBackup: true,
+  sessionTimeout: '30',
+  twoFactorAuth: false,
+  lowStockAlerts: true,
+  salesReports: false,
+  systemUpdates: true,
+  purchaseOrderUpdates: true,
+  darkMode: false
+};
+
+// Preferences that belong to this browser only and are never sent to the backend
+const LOCAL_ONLY_KEYS = ['darkMode'];
+
+const readCache = () => {
+  try {
+    return JSON.parse(localStorage.getItem('appSettings') || '{}');
+  } catch {
+    return {};
+  }
+};
+
+const applyDarkMode = (enabled) => {
+  document.documentElement.classList.toggle('dark', !!enabled);
+};
+
 export const AppSettingsProvider = ({ children }) => {
-  const [settings, setSettings] = useState({
-    currency: 'USD',
-    receiptFooter: 'Thank you for shopping with us!',
-    autoBackup: true,
-    sessionTimeout: '30',
-    twoFactorAuth: false,
-    lowStockAlerts: true,
-    salesReports: false,
-    systemUpdates: true,
-    purchaseOrderUpdates: true,
-    darkMode: false
-  });
+  const [settings, setSettings] = useState(() => ({ ...DEFAULT_SETTINGS, ...readCache() }));
+  const lastServerJson = useRef(null);
 
   useEffect(() => {
-    const saved = localStorage.getItem('appSettings');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        setSettings(prev => ({ ...prev, ...parsed }));
-        if (parsed.darkMode) {
-          document.documentElement.classList.add('dark');
-        }
-      } catch (e) {
-        console.error('Failed to parse settings');
-      }
+    if (settings.darkMode) applyDarkMode(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Load the shared business settings from the backend (db.json -> businessSettings)
+  const fetchSettings = useCallback(async () => {
+    try {
+      const server = await api.get('/businessSettings');
+      const serialized = JSON.stringify(server);
+      if (serialized === lastServerJson.current) return;
+      lastServerJson.current = serialized;
+      setSettings(prev => {
+        const local = Object.fromEntries(LOCAL_ONLY_KEYS.filter(k => k in prev).map(k => [k, prev[k]]));
+        const merged = { ...DEFAULT_SETTINGS, ...server, ...local };
+        localStorage.setItem('appSettings', JSON.stringify(merged));
+        return merged;
+      });
+    } catch (e) {
+      console.error('Failed to load business settings, using cached values', e);
     }
   }, []);
 
-  const updateSettings = (newSettings) => {
-    setSettings(prev => {
-      const updated = { ...prev, ...newSettings };
-      localStorage.setItem('appSettings', JSON.stringify(updated));
+  useEffect(() => { fetchSettings(); }, [fetchSettings]);
+  useLiveRefresh('businessSettings', fetchSettings);
 
-      if (updated.darkMode) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
+  const updateSettings = async (newSettings) => {
+    const updated = { ...settings, ...newSettings };
+    setSettings(updated);
+    localStorage.setItem('appSettings', JSON.stringify(updated));
+    applyDarkMode(updated.darkMode);
 
-      return updated;
-    });
+    const shared = Object.fromEntries(
+      Object.entries(newSettings).filter(([k]) => !LOCAL_ONLY_KEYS.includes(k))
+    );
+    if (Object.keys(shared).length > 0) {
+      // Throws on failure so callers (e.g. the Settings page) can show an error
+      await api.patch('/businessSettings', shared);
+    }
+    return updated;
   };
 
   return (
-    <AppSettingsContext.Provider value={{ settings, updateSettings }}>
+    <AppSettingsContext.Provider value={{ settings, updateSettings, refreshSettings: fetchSettings }}>
       {children}
     </AppSettingsContext.Provider>
   );

@@ -3,7 +3,7 @@ import { Users, Shield, Settings, Eye, EyeOff, Edit3, Trash2, Plus, X } from 'lu
 import { useAuth } from '../contexts/AuthContext';
 import PinVerificationModal from './PinVerificationModal';
 
-const MasterControl = () => {
+const MasterControl = ({ onNavigate }) => {
   const { user, permissions, updatePermissions, hasPermission } = useAuth();
   const [editingRole, setEditingRole] = useState(null);
   const [showPinModal, setShowPinModal] = useState(false);
@@ -168,7 +168,7 @@ const MasterControl = () => {
             <li>Configure notification settings for different role levels</li>
             <li>Manage support ticket categories and priorities</li>
           </ul>
-          <button className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition">
+          <button onClick={() => onNavigate?.('support-queries')} className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition">
             Configure Support Settings
           </button>
         </div>

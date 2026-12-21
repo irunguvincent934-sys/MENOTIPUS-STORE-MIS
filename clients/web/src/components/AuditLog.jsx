@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh } from '../hooks/useLive';
 import { Shield, Search, ChevronLeft, ChevronRight, RefreshCw, Filter } from 'lucide-react';
 
-const API = 'http://localhost:3001';
 
 const ACTION_COLORS = {
   CREATE: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
@@ -21,15 +22,15 @@ const AuditLog = () => {
   const PER_PAGE = 20;
 
   const fetchLogs = useCallback(async () => {
-    setLoading(true);
     try {
-      const res = await fetch(`${API}/auditLog?_sort=timestamp&_order=desc&_limit=200`);
+      const res = await apiFetch(`/auditLog?_sort=timestamp&_order=desc&_limit=200`);
       if (res.ok) setLogs(await res.json());
-    } catch { setLogs([]); }
+    } catch (e) { console.error('Failed to fetch audit log:', e); }
     finally { setLoading(false); }
   }, []);
 
   useEffect(() => { fetchLogs(); }, [fetchLogs]);
+  useLiveRefresh('auditLog', fetchLogs);
 
   const filtered = logs.filter(l => {
     const matchSearch = l.userName?.toLowerCase().includes(search.toLowerCase()) ||

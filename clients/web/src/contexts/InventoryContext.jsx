@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh, useStableSetter } from '../hooks/useLive';
 import { useAuth } from './AuthContext';
 
 const InventoryContext = createContext();
@@ -49,67 +51,70 @@ const DEMO_PRODUCTS = [
 
 export const InventoryProvider = ({ children }) => {
   const { user } = useAuth();
-  const [products, setProducts] = useState([]);
-  const [allProducts, setAllProducts] = useState([]); // Store all products for cross-store view
+  const [allProducts, setAllProducts] = useState([]); // Single source of truth: every product from the API
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedStoreId, setSelectedStoreId] = useState(null);
+  const setAllProductsStable = useStableSetter(setAllProducts);
+  const setSuppliersStable = useStableSetter(setSuppliers);
+  const initializingStores = useRef(new Set());
 
-  useEffect(() => {
-    fetchProducts();
-    fetchSuppliers();
-  }, [selectedStoreId]);
+  // Products visible in the current context (selected store + role restrictions)
+  const products = useMemo(() => {
+    let list = allProducts;
+    if (selectedStoreId) {
+      // Products that belong to this store OR have no storeId (global products)
+      list = list.filter(p => p.storeId === selectedStoreId || !p.storeId);
+    }
+    if (user?.role === 'owner' && user?.stores?.length > 0) {
+      list = list.filter(p => !p.storeId || user.stores.includes(p.storeId));
+    }
+    return list;
+  }, [allProducts, selectedStoreId, user]);
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
-      const response = await fetch('http://localhost:3001/products');
+      const response = await apiFetch('/products');
       const data = await response.json();
-      const uniqueProducts = ensureUniqueIds(data);
-      setAllProducts(uniqueProducts); // Store all products
-
-      // Filter by selected store - strict store isolation
-      // systems_admin and admin have GOD MODE - see all products
-      if (selectedStoreId) {
-        // Only show products that belong to this store OR have no storeId (global products)
-        let filtered = uniqueProducts.filter(p => p.storeId === selectedStoreId || !p.storeId);
-
-        // For owners, only show products from their assigned stores
-        if (user?.role === 'owner' && user?.stores?.length > 0) {
-          filtered = filtered.filter(p => !p.storeId || user.stores.includes(p.storeId));
-        }
-
-        // If store has no products, initialize with demo products
-        if (filtered.length === 0 && user?.stores?.includes(selectedStoreId)) {
-          await initializeStoreWithDemoProducts(selectedStoreId);
-          return;
-        }
-
-        setProducts(filtered);
-      } else {
-        // When no store selected, show products based on user role
-        // systems_admin and admin see ALL products (god's view)
-        if (['systems_admin', 'admin', 'engineer'].includes(user?.role)) {
-          setProducts(uniqueProducts);
-        } else if (user?.role === 'owner' && user?.stores?.length > 0) {
-          // Owners only see products from their stores
-          const filtered = uniqueProducts.filter(p => !p.storeId || user.stores.includes(p.storeId));
-          setProducts(filtered);
-        } else {
-          setProducts(uniqueProducts);
-        }
-      }
+      setAllProductsStable(ensureUniqueIds(data));
     } catch (error) {
       console.error('Failed to fetch products:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [setAllProductsStable]);
+
+  const fetchSuppliers = useCallback(async () => {
+    try {
+      const response = await apiFetch('/suppliers');
+      setSuppliersStable(await response.json());
+    } catch (error) {
+      console.error('Failed to fetch suppliers:', error);
+    }
+  }, [setSuppliersStable]);
+
+  useEffect(() => {
+    fetchProducts();
+    fetchSuppliers();
+  }, [fetchProducts, fetchSuppliers]);
+
+  useLiveRefresh('products', fetchProducts);
+  useLiveRefresh('suppliers', fetchSuppliers);
+
+  // If the user's own store has no products yet, seed it with demo products (once)
+  useEffect(() => {
+    if (loading || !selectedStoreId || products.length > 0) return;
+    if (!user?.stores?.includes(selectedStoreId)) return;
+    if (initializingStores.current.has(selectedStoreId)) return;
+    initializingStores.current.add(selectedStoreId);
+    initializeStoreWithDemoProducts(selectedStoreId);
+  }, [loading, selectedStoreId, products.length, user]);
 
   const initializeStoreWithDemoProducts = async (storeId) => {
     try {
       const createdProducts = [];
       for (const demoProduct of DEMO_PRODUCTS) {
-        const response = await fetch('http://localhost:3001/products', {
+        const response = await apiFetch('/products', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -129,7 +134,6 @@ export const InventoryProvider = ({ children }) => {
       }
       
       if (createdProducts.length > 0) {
-        setProducts(createdProducts);
         setAllProducts(prev => [...prev, ...createdProducts]);
         console.log(`Initialized store ${storeId} with ${createdProducts.length} demo products`);
       }
@@ -175,20 +179,10 @@ export const InventoryProvider = ({ children }) => {
     return uniqueProducts;
   };
 
-  const fetchSuppliers = async () => {
-    try {
-      const response = await fetch('http://localhost:3001/suppliers');
-      const data = await response.json();
-      setSuppliers(data);
-    } catch (error) {
-      console.error('Failed to fetch suppliers:', error);
-    }
-  };
-
   const addProduct = async (product) => {
     try {
       // Get current currency from settings
-      const settingsResponse = await fetch('http://localhost:3001/businessSettings');
+      const settingsResponse = await apiFetch('/businessSettings');
       let currency = 'USD';
       if (settingsResponse.ok) {
         const settings = await settingsResponse.json();
@@ -203,7 +197,7 @@ export const InventoryProvider = ({ children }) => {
         currencyAtCreation: currency
       };
 
-      const response = await fetch('http://localhost:3001/products', {
+      const response = await apiFetch('/products', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -214,9 +208,6 @@ export const InventoryProvider = ({ children }) => {
       if (response.ok) {
         const newProduct = await response.json();
         setAllProducts(prev => [...prev, newProduct]);
-        if (!selectedStoreId || newProduct.storeId === selectedStoreId) {
-          setProducts(prev => [...prev, newProduct]);
-        }
         return { success: true, product: newProduct };
       } else {
         return { success: false, message: 'Failed to add product' };
@@ -242,7 +233,7 @@ export const InventoryProvider = ({ children }) => {
 
   const updateProduct = async (id, updates) => {
     try {
-      const response = await fetch(`http://localhost:3001/products/${id}`, {
+      const response = await apiFetch(`/products/${id}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -252,11 +243,7 @@ export const InventoryProvider = ({ children }) => {
 
       if (response.ok) {
         const updatedProduct = await response.json();
-        setProducts(prev => 
-          prev.map(product => 
-            product.id === id ? updatedProduct : product
-          )
-        );
+        setAllProducts(prev => prev.map(product => (product.id === id ? updatedProduct : product)));
         return { success: true, product: updatedProduct };
       } else {
         return { success: false, message: 'Failed to update product' };
@@ -268,12 +255,12 @@ export const InventoryProvider = ({ children }) => {
 
   const deleteProduct = async (id) => {
     try {
-      const response = await fetch(`http://localhost:3001/products/${id}`, {
+      const response = await apiFetch(`/products/${id}`, {
         method: 'DELETE',
       });
 
       if (response.ok) {
-        setProducts(prev => prev.filter(product => product.id !== id));
+        setAllProducts(prev => prev.filter(product => product.id !== id));
         return { success: true };
       } else {
         return { success: false, message: 'Failed to delete product' };
@@ -284,11 +271,7 @@ export const InventoryProvider = ({ children }) => {
   };
 
   const updateStock = async (id, newStock) => {
-    setProducts(prev => 
-      prev.map(product => 
-        product.id === id ? { ...product, stock: newStock } : product
-      )
-    );
+    setAllProducts(prev => prev.map(product => (product.id === id ? { ...product, stock: newStock } : product)));
     return await updateProduct(id, { stock: newStock });
   };
 
@@ -309,15 +292,9 @@ export const InventoryProvider = ({ children }) => {
     return products.filter(product => product.createdAt === date);
   };
 
-  const setSelectedStore = (storeId) => {
-    setSelectedStoreId(storeId);
-    if (storeId) {
-      const filtered = allProducts.filter(p => p.storeId === storeId || !p.storeId);
-      setProducts(filtered);
-    } else {
-      setProducts(allProducts);
-    }
-  };
+  const setSelectedStore = useCallback((storeId) => {
+    setSelectedStoreId(storeId || null);
+  }, []);
 
   const getAllProductsCrossStore = () => {
     return allProducts;

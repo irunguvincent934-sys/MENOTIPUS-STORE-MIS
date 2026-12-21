@@ -1,4 +1,7 @@
 import React, { useState, useRef } from 'react';
+import * as XLSX from 'xlsx';
+import { api } from '../lib/api';
+import { useLiveCollection } from '../hooks/useLive';
 import {
   Search, Plus, Edit2, Trash2, Download, Upload, Eye, Calendar,
   Database, User, Clock, TrendingUp, TrendingDown, Package, ChevronLeft, ChevronRight, ImageIcon, X,
@@ -41,59 +44,10 @@ const CashierShifts = () => {
   const avatarInputRef = useRef(null);
 
   // State management
-  const [shifts, setShifts] = useState([
-    {
-      id: 1,
-      cashierId: 1,
-      cashierName: 'John Cashier',
-      avatar: getCashierAvatar(1, 'John Cashier'),
-      date: '2024-12-21',
-      shiftStart: '09:00',
-      shiftEnd: '17:00',
-      openingCash: 500.00,
-      closingCash: 1250.75,
-      expectedCash: 1250.75,
-      salesAmount: 750.75,
-      expenses: [
-        { id: 1, description: 'Staff lunch', amount: 25.00, date: '2024-12-21' }
-      ],
-      transactions: [
-        { id: 1, type: 'sale', amount: 150.00, time: '10:15', customerId: null },
-        { id: 2, type: 'sale', amount: 89.99, time: '10:45', customerId: 1 },
-        { id: 3, type: 'expense', description: 'Staff lunch', amount: 25.00, time: '12:30' },
-        { id: 4, type: 'sale', amount: 180.25, time: '14:20', customerId: 2 },
-      ],
-      status: 'closed',
-      createdAt: '2024-12-21 08:55:00',
-      closedAt: '2024-12-21 17:05:00'
-    },
-    {
-      id: 2,
-      cashierId: 2,
-      cashierName: 'Jane Cashier',
-      avatar: getCashierAvatar(2, 'Jane Cashier'),
-      date: '2024-12-21',
-      shiftStart: '13:00',
-      shiftEnd: '21:00',
-      openingCash: 300.00,
-      closingCash: 780.50,
-      expectedCash: 780.50,
-      salesAmount: 480.50,
-      expenses: [
-        { id: 1, description: 'Office supplies', amount: 15.00, date: '2024-12-21' }
-      ],
-      transactions: [
-        { id: 1, type: 'sale', amount: 120.00, time: '14:10', customerId: 3 },
-        { id: 2, type: 'sale', amount: 95.75, time: '15:30', customerId: null },
-        { id: 3, type: 'expense', description: 'Office supplies', amount: 15.00, time: '16:45' },
-        { id: 4, type: 'sale', amount: 180.25, time: '18:15', customerId: 1 },
-      ],
-      status: 'closed',
-      createdAt: '2024-12-21 12:55:00',
-      closedAt: '2024-12-21 21:02:00'
-    }
-  ]);
-  
+  // Shifts are stored in the backend (db.json -> cashierShifts) and kept live
+  const { data: shifts, loading } = useLiveCollection('/cashierShifts');
+  const [saving, setSaving] = useState(false);
+
   const [showAddShiftModal, setShowAddShiftModal] = useState(false);
   const [showEditShiftModal, setShowEditShiftModal] = useState(false);
   const [showViewShiftModal, setShowViewShiftModal] = useState(false);
@@ -129,7 +83,7 @@ const CashierShifts = () => {
 
   // Filter shifts based on search criteria
   const filteredShifts = shifts.filter(shift => {
-    const matchesSearch = shift.cashierName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    const matchesSearch = (shift.cashierName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
                          shift.id.toString().includes(searchTerm.toLowerCase());
     const matchesCashier = !selectedCashier || shift.cashierId === parseInt(selectedCashier);
     const matchesDate = !selectedDate || shift.date === selectedDate;
@@ -168,22 +122,51 @@ const CashierShifts = () => {
     status: 'open'
   });
 
-  const handleAddShift = (e) => {
-    e.preventDefault();
-    const newShift = {
-      ...shiftForm,
-      id: Math.max(...shifts.map(s => s.id), 0) + 1,
-      avatar: shiftForm.avatar || getCashierAvatar(parseInt(shiftForm.cashierId) || shifts.length + 1, shiftForm.cashierName),
-      expectedCash: parseFloat(shiftForm.openingCash) || 0,
-      salesAmount: 0,
-      expenses: [],
-      transactions: [],
-      status: 'open',
-      createdAt: new Date().toISOString().replace('T', ' ').substring(0, 19)
-    };
-    setShifts([...shifts, newShift]);
+  const toNumber = (v) => (v === '' || v === null || v === undefined ? null : parseFloat(v));
+
+  const closeShiftModal = () => {
     setShowAddShiftModal(false);
+    setShowEditShiftModal(false);
     setShiftForm(resetShiftForm());
+  };
+
+  const handleSaveShift = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      if (showEditShiftModal && shiftForm.id) {
+        const updated = {
+          ...shiftForm,
+          openingCash: toNumber(shiftForm.openingCash) ?? 0,
+          closingCash: toNumber(shiftForm.closingCash),
+        };
+        if (updated.status === 'closed' && !updated.closedAt) {
+          updated.closedAt = new Date().toISOString().replace('T', ' ').substring(0, 19);
+        }
+        await api.put(`/cashierShifts/${shiftForm.id}`, updated);
+      } else {
+        const { id, ...form } = shiftForm;
+        const cashierId = parseInt(form.cashierId) || shifts.length + 1;
+        await api.post('/cashierShifts', {
+          ...form,
+          cashierId,
+          avatar: form.avatar || getCashierAvatar(cashierId, form.cashierName),
+          openingCash: toNumber(form.openingCash) ?? 0,
+          closingCash: toNumber(form.closingCash),
+          expectedCash: toNumber(form.openingCash) ?? 0,
+          salesAmount: 0,
+          expenses: [],
+          transactions: [],
+          status: 'open',
+          createdAt: new Date().toISOString().replace('T', ' ').substring(0, 19)
+        });
+      }
+      closeShiftModal();
+    } catch (err) {
+      alert(`Failed to save shift: ${err.message}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleEditShift = (shift) => {
@@ -196,28 +179,38 @@ const CashierShifts = () => {
     setShowViewShiftModal(true);
   };
 
-  const handleDeleteShift = (shift) => {
-    if (window.confirm(`Are you sure you want to delete shift #${shift.id}?`)) {
-      setShifts(shifts.filter(item => item.id !== shift.id));
+  const handleDeleteShift = async (shift) => {
+    if (!window.confirm(`Are you sure you want to delete shift #${shift.id}?`)) return;
+    try {
+      await api.del(`/cashierShifts/${shift.id}`);
+    } catch (err) {
+      alert(`Failed to delete shift: ${err.message}`);
     }
   };
 
+  const shiftExportRows = () => sortedShifts.map(s => ({
+    ID: s.id, Cashier: s.cashierName, Date: s.date, Start: s.shiftStart, End: s.shiftEnd,
+    Opening: s.openingCash, Closing: s.closingCash, Sales: s.salesAmount,
+    Expenses: (s.expenses || []).reduce((sum, e) => sum + (Number(e.amount) || 0), 0), Status: s.status
+  }));
+
   const exportToExcel = () => {
-    alert('Export to Excel functionality would be implemented here');
+    const rows = shiftExportRows();
+    if (rows.length === 0) { alert('No shifts to export'); return; }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Cashier Shifts');
+    XLSX.writeFile(wb, `cashier-shifts-${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
   const exportToCSV = () => {
-    const rows = shifts.map(s => ({
-      ID: s.id, Cashier: s.cashierName, Date: s.date, Start: s.shiftStart, End: s.shiftEnd,
-      Opening: s.openingCash, Closing: s.closingCash, Sales: s.salesAmount,
-      Expenses: s.expenses.reduce((sum, e) => sum + e.amount, 0), Status: s.status
-    }));
-    const headers = Object.keys(rows[0]);
-    const csv = [headers.join(','), ...rows.map(r => headers.map(h => r[h]).join(','))].join('\n');
+    const rows = shiftExportRows();
+    if (rows.length === 0) { alert('No shifts to export'); return; }
+    const csv = XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(rows));
     const a = document.createElement('a');
-    a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     a.download = 'cashier-shifts.csv';
     a.click();
+    URL.revokeObjectURL(a.href);
   };
 
   const getShiftScore = (shift) => {
@@ -277,15 +270,16 @@ const CashierShifts = () => {
   };
 
   const calculateShiftTotals = (shift) => {
-    const salesTotal = shift.transactions
+    const transactions = shift.transactions || [];
+    const salesTotal = transactions
       .filter(t => t.type === 'sale')
-      .reduce((sum, t) => sum + t.amount, 0);
-    
-    const expensesTotal = shift.transactions
+      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+    const expensesTotal = transactions
       .filter(t => t.type === 'expense')
-      .reduce((sum, t) => sum + t.amount, 0);
-    
-    const expectedCash = shift.openingCash + salesTotal - expensesTotal;
+      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+    const expectedCash = (Number(shift.openingCash) || 0) + salesTotal - expensesTotal;
     
     return { salesTotal, expensesTotal, expectedCash };
   };
@@ -297,6 +291,14 @@ const CashierShifts = () => {
         return { id: shift.cashierId, name: shift.cashierName };
       });
   };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -377,7 +379,7 @@ const CashierShifts = () => {
               <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Today's Expenses</p>
               <p className="text-2xl font-semibold text-gray-900 dark:text-white">
                 {formatCurrency(shifts.filter(s => s.date === new Date().toISOString().split('T')[0]).reduce((sum, s) => {
-                  return sum + s.expenses.reduce((expSum, exp) => expSum + exp.amount, 0);
+                  return sum + (s.expenses || []).reduce((expSum, exp) => expSum + exp.amount, 0);
                 }, 0))}
               </p>
             </div>
@@ -688,12 +690,12 @@ const CashierShifts = () => {
         </div>
       )}
 
-      {/* Add Shift Modal */}
-      {showAddShiftModal && (
+      {/* Add / Edit Shift Modal */}
+      {(showAddShiftModal || showEditShiftModal) && (
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 dark:bg-gray-900 dark:bg-opacity-70 overflow-y-auto h-full w-full z-50">
           <div className="relative top-20 mx-auto p-5 border w-full max-w-2xl shadow-lg rounded-md bg-white dark:bg-gray-800">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Add New Shift</h3>
-            <form onSubmit={handleAddShift} className="space-y-4">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">{showEditShiftModal ? `Edit Shift #${shiftForm.id}` : 'Add New Shift'}</h3>
+            <form onSubmit={handleSaveShift} className="space-y-4">
               <div className="flex items-center gap-4 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
                 <div className="relative">
                   {shiftForm.avatar ? (
@@ -782,21 +784,35 @@ const CashierShifts = () => {
                     onChange={(e) => setShiftForm({ ...shiftForm, closingCash: e.target.value })}
                   />
                 </div>
+                {showEditShiftModal && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Status</label>
+                    <select
+                      className="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                      value={shiftForm.status}
+                      onChange={(e) => setShiftForm({ ...shiftForm, status: e.target.value })}
+                    >
+                      <option value="open">Open</option>
+                      <option value="closed">Closed</option>
+                    </select>
+                  </div>
+                )}
               </div>
               
               <div className="flex justify-end space-x-3 pt-6">
                 <button
                   type="button"
-                  onClick={() => { setShowAddShiftModal(false); setShiftForm(resetShiftForm()); }}
+                  onClick={closeShiftModal}
                   className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-md"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-800 rounded-md"
+                  disabled={saving}
+                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-800 rounded-md disabled:opacity-50"
                 >
-                  Add Shift
+                  {saving ? 'Saving...' : showEditShiftModal ? 'Update Shift' : 'Add Shift'}
                 </button>
               </div>
             </form>

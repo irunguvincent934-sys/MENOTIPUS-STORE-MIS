@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { api } from '../lib/api';
+import { useLiveRefresh, useStableSetter } from '../hooks/useLive';
 import { useInventory } from './InventoryContext';
 import { useAppSettings } from './AppSettingsContext';
 import { useAuth } from './AuthContext';
@@ -24,6 +26,22 @@ export const SalesProvider = ({ children }) => {
   const { products, updateStock } = useInventory();
   const { settings } = useAppSettings();
 
+  const setAllSalesStable = useStableSetter(setAllSales);
+
+  const fetchSales = useCallback(async () => {
+    try {
+      const data = await api.get('/sales');
+      const sorted = [...data].sort((a, b) =>
+        String(b.timestamp || `${b.date}T${b.time || '00:00:00'}`).localeCompare(String(a.timestamp || `${a.date}T${a.time || '00:00:00'}`))
+      );
+      setAllSalesStable(sorted);
+    } catch (error) {
+      console.error('Failed to fetch sales:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, [setAllSalesStable]);
+
   useEffect(() => {
     const savedHeld = localStorage.getItem('heldOrders');
     if (savedHeld) {
@@ -33,27 +51,35 @@ export const SalesProvider = ({ children }) => {
         console.error('Failed to parse held orders');
       }
     }
-    setTimeout(() => {
-      setSales([
-        {
-          id: 'sale1',
-          date: '2025-04-10',
-          time: '14:30:00',
-          items: [{ productId: 'p1', name: 'iPhone 15', quantity: 1, price: 999, total: 999 }],
-          subtotal: 999,
-          tax: 99.9,
-          total: 1098.9,
-          paymentMethod: 'cash',
-          cashierId: 1,
-          cashierName: 'Administrator',
-          customerId: null,
-          customerName: 'Walk-in Customer',
-          status: 'completed'
-        }
-      ]);
-      setLoading(false);
-    }, 500);
-  }, []);
+    fetchSales();
+  }, [fetchSales]);
+
+  useLiveRefresh('sales', fetchSales);
+
+  // Sales for the currently selected store (sales without a storeId are shared/legacy and always shown)
+  useEffect(() => {
+    setSales(selectedStoreId
+      ? allSales.filter(s => !s.storeId || s.storeId === selectedStoreId)
+      : allSales);
+  }, [allSales, selectedStoreId]);
+
+  // Persist a fully-formed sale (used by Proxy Sales and the classic Sales screen)
+  const createSale = async (saleData) => {
+    try {
+      const saved = await api.post('/sales', {
+        date: new Date().toISOString().split('T')[0],
+        time: new Date().toTimeString().split(' ')[0],
+        timestamp: new Date().toISOString(),
+        status: 'completed',
+        ...saleData
+      });
+      setAllSales(prev => [saved, ...prev]);
+      return { success: true, sale: saved };
+    } catch (error) {
+      console.error('Error creating sale:', error);
+      return { success: false, message: error.message || 'Network error' };
+    }
+  };
 
   const saveHeldOrders = (orders) => {
     setHeldOrders(orders);
@@ -123,7 +149,6 @@ export const SalesProvider = ({ children }) => {
     const total = subtotal + tax;
 
     const newSale = {
-      id: `sale${Date.now()}`,
       date: new Date().toISOString().split('T')[0],
       time: new Date().toTimeString().split(' ')[0],
       items: cart.map(item => ({
@@ -146,14 +171,14 @@ export const SalesProvider = ({ children }) => {
     };
 
     try {
+      const saved = await api.post('/sales', { ...newSale, timestamp: new Date().toISOString() });
       for (const item of cart) {
         const newStock = item.stock - item.quantity;
         await updateStock(item.id, newStock);
       }
-      setAllSales(prev => [...prev, newSale]);
-      setSales(prev => [newSale, ...prev]);
+      setAllSales(prev => [saved, ...prev]);
       clearCart();
-      return { success: true, sale: newSale };
+      return { success: true, sale: saved };
     } catch (error) {
       console.error('Error processing sale:', error);
       return { success: false, message: error.message || 'Network error' };
@@ -178,20 +203,20 @@ export const SalesProvider = ({ children }) => {
     return {
       today: {
         count: todaySales.length,
-        total: todaySales.reduce((sum, sale) => sum + sale.total, 0),
+        total: todaySales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0),
         change: yesterdaySales.length > 0 ? Math.round(((todaySales.length - yesterdaySales.length) / yesterdaySales.length) * 100) : 0
       },
       yesterday: {
         count: yesterdaySales.length,
-        total: yesterdaySales.reduce((sum, sale) => sum + sale.total, 0)
+        total: yesterdaySales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0)
       },
       week: {
         count: thisWeekSales.length,
-        total: thisWeekSales.reduce((sum, sale) => sum + sale.total, 0)
+        total: thisWeekSales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0)
       },
       month: {
         count: thisMonthSales.length,
-        total: thisMonthSales.reduce((sum, sale) => sum + sale.total, 0)
+        total: thisMonthSales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0)
       }
     };
   };
@@ -214,6 +239,8 @@ export const SalesProvider = ({ children }) => {
       getCartTotal,
       getCartTax,
       processSale,
+      createSale,
+      fetchSales,
       getSalesStats
     }}>
       {children}

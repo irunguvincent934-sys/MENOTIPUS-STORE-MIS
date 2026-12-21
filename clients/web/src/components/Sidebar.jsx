@@ -62,7 +62,7 @@ const Sidebar = ({ activeView, setActiveView, userRole = 'user', isOpen, onClose
 
     // Engineer Activation - ONLY engineers can see
     if (item.id === 'engineer-activation') {
-      return userRole === 'engineer';
+      return userRole === 'engineer' || userRole === 'systems_admin';
     }
 
     // systems_admin has GOD MODE - access to everything

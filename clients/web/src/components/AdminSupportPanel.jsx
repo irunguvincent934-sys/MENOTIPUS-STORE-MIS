@@ -1,5 +1,7 @@
 // src/components/AdminSupportPanel.jsx
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh } from '../hooks/useLive';
 import { 
   AlertTriangle, 
   MessageSquare, 
@@ -19,7 +21,7 @@ const AdminSupportPanel = ({ user }) => {
 
   const fetchTickets = async () => {
     try {
-      const res = await fetch('http://localhost:3001/supportTickets');
+      const res = await apiFetch('/supportTickets');
       const data = await res.json();
       setTickets(data.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
     } catch (err) {
@@ -29,9 +31,8 @@ const AdminSupportPanel = ({ user }) => {
 
   useEffect(() => {
     fetchTickets();
-    const interval = setInterval(fetchTickets, 30000); // Refresh every 30s
-    return () => clearInterval(interval);
   }, []);
+  useLiveRefresh('supportTickets', fetchTickets);
 
   const handleUpdateTicket = async () => {
     if (!selectedTicket || !response.trim()) return;
@@ -48,7 +49,7 @@ const AdminSupportPanel = ({ user }) => {
         respondedAt: status === 'addressed' ? new Date().toISOString() : selectedTicket.respondedAt
       };
 
-      const res = await fetch(`http://localhost:3001/supportTickets/${selectedTicket.id}`, {
+      const res = await apiFetch(`/supportTickets/${selectedTicket.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updatedTicket)

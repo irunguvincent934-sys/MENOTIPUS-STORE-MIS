@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh } from '../hooks/useLive';
 import {
   Search,
   Plus,
@@ -42,13 +44,9 @@ const Users = () => {
   const [uploadError, setUploadError] = useState('');
   const [isProcessingUpload, setIsProcessingUpload] = useState(false);
 
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     try {
-      const response = await fetch('http://localhost:3001/users');
+      const response = await apiFetch('/users');
       const data = await response.json();
       setUsers(data);
     } catch (error) {
@@ -56,7 +54,12 @@ const Users = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
+  useLiveRefresh('users', fetchUsers);
 
   // Filter users
   const filteredUsers = users.filter(user =>
@@ -223,7 +226,7 @@ const Users = () => {
       const results = [];
       for (const user of uploadPreview) {
         try {
-          const response = await fetch('http://localhost:3001/users', {
+          const response = await apiFetch('/users', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -302,7 +305,7 @@ const Users = () => {
     try {
       let response;
       if (showEditModal) {
-        response = await fetch(`http://localhost:3001/users/${selectedUser.id}`, {
+        response = await apiFetch(`/users/${selectedUser.id}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -310,7 +313,7 @@ const Users = () => {
           body: JSON.stringify({ ...selectedUser, ...userData }),
         });
       } else {
-        response = await fetch('http://localhost:3001/users', {
+        response = await apiFetch('/users', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -336,7 +339,7 @@ const Users = () => {
   const handleDelete = async (user) => {
     if (window.confirm(`Are you sure you want to delete ${user.name}?`)) {
       try {
-        const response = await fetch(`http://localhost:3001/users/${user.id}`, {
+        const response = await apiFetch(`/users/${user.id}`, {
           method: 'DELETE',
         });
 
@@ -356,7 +359,7 @@ const Users = () => {
     const newStatus = user.status === 'active' ? 'inactive' : 'active';
     
     try {
-      const response = await fetch(`http://localhost:3001/users/${user.id}`, {
+      const response = await apiFetch(`/users/${user.id}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',

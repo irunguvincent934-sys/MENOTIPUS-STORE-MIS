@@ -29,7 +29,7 @@ const Sales = () => {
 
   const formatPrice = (amount) => {
     const symbol = { USD: '$', EUR: '€', GBP: '£', CAD: 'C$', KES: 'KSh', TZS: 'TSh', UGX: 'USh' }[settings.currency] || '$';
-    return `${symbol}${amount.toFixed(2)}`;
+    return `${symbol}${Number(amount || 0).toFixed(2)}`;
   };
 
   const availableProducts = products.filter(product => 
@@ -323,7 +323,6 @@ const Sales = () => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               onKeyDown={handleBarcodeScan}
-              onFocus={() => setIsScanning(false)}
             />
             {searchTerm && (
               <button

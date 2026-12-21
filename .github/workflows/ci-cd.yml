@@ -28,18 +28,18 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'pip'
       
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: clients/web/package-lock.json
       
@@ -69,9 +69,10 @@ jobs:
           TESTING: true
       
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@v7
+        continue-on-error: true
         with:
-          file: ./coverage.xml
+          files: ./coverage.xml
           flags: backend
       
       - name: Build frontend
@@ -85,18 +86,17 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       
-      - name: Install safety
-        run: pip install safety
-      
       - name: Check dependencies for vulnerabilities
-        run: safety check -r requirements.txt
+        uses: pypa/gh-action-pip-audit@v1.1.0
+        with:
+          inputs: requirements.txt
       
       - name: Run bandit security scan
         run: |
@@ -110,19 +110,26 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       
-      - name: Build Docker image
-        uses: docker/build-push-action@v5
+      - name: Build backend image
+        uses: docker/build-push-action@v7
         with:
           context: .
+          file: docker/Dockerfile.backend
           push: false
-          tags: menotipus-store:latest
-          cache-from: type=registry,ref=menotipus-store:buildcache
-          cache-to: type=inline
+          tags: menotipus-store-backend:latest
+      
+      - name: Build frontend image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile.frontend
+          push: false
+          tags: menotipus-store-frontend:latest
 
   deploy:
     name: Deploy
@@ -132,7 +139,7 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       
       - name: Deploy notification
         run: |

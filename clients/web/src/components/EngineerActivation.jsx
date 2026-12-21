@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh } from '../hooks/useLive';
 import { UserCheck, Calendar, Clock, Shield, Search, Store, Plus, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useStores } from '../contexts/StoresContext';
@@ -14,10 +16,9 @@ const EngineerActivation = () => {
   // Check if user has engineer permissions
   const canExtendTrial = hasPermission('users', 'crud');
 
-  useEffect(() => {
-    const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
       try {
-        const response = await fetch('http://localhost:3001/users');
+        const response = await apiFetch('/users');
         if (response.ok) {
           const allUsers = await response.json();
           // Filter out only users with expired or expiring trials
@@ -32,10 +33,10 @@ const EngineerActivation = () => {
       } finally {
         setLoading(false);
       }
-    };
-
-    fetchUsers();
   }, []);
+
+  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+  useLiveRefresh('users', fetchUsers);
 
   const extendTrial = async (userId) => {
     if (!window.confirm('Are you sure you want to extend this user\'s trial for 30 days?')) {
@@ -43,7 +44,7 @@ const EngineerActivation = () => {
     }
 
     try {
-      const response = await fetch(`http://localhost:3001/users/${userId}`, {
+      const response = await apiFetch(`/users/${userId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'
@@ -78,7 +79,7 @@ const EngineerActivation = () => {
     }
 
     try {
-      const response = await fetch(`http://localhost:3001/users/${userId}`, {
+      const response = await apiFetch(`/users/${userId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'

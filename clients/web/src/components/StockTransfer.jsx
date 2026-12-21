@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch, api } from '../lib/api';
+import { useLiveCollection } from '../hooks/useLive';
 import { Package, ArrowRightLeft, Store, Users, Calendar, Search, Plus, Minus, Trash2 } from 'lucide-react';
 import { useInventory } from '../contexts/InventoryContext';
 import { useStores } from '../contexts/StoresContext';
@@ -9,7 +11,6 @@ const StockTransfer = () => {
   const { products, loading: inventoryLoading, selectedStoreId } = useInventory();
   const { stores, loading: storesLoading } = useStores();
   const { user } = useAuth();
-  const [transfers, setTransfers] = useState([]);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [fromStore, setFromStore] = useState('');
@@ -23,32 +24,16 @@ const StockTransfer = () => {
     ? products.filter(p => p.storeId === selectedStoreId || !p.storeId)
     : products;
   
-  const [transferHistory, setTransferHistory] = useState([
-    {
-      id: 1,
-      product: 'Laptop XYZ',
-      quantity: 5,
-      fromStore: 'Main Store',
-      toStore: 'Branch A',
-      date: '2023-06-15',
-      status: 'completed',
-      initiatedBy: 'John Doe'
-    },
-    {
-      id: 2,
-      product: 'Wireless Mouse',
-      quantity: 10,
-      fromStore: 'Branch A',
-      toStore: 'Branch B',
-      date: '2023-06-14',
-      status: 'completed',
-      initiatedBy: 'Jane Smith'
-    }
-  ]);
+  // Transfer records live in the backend (db.json -> stockTransfers)
+  const { data: transferRecords } = useLiveCollection('/stockTransfers');
+  const transferHistory = [...transferRecords].sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.id - a.id);
+  const storeName = (id) => stores.find(st => String(st.id) === String(id))?.name || `Store ${id}`;
+
+  const transfers = transferHistory;
 
   const filteredProducts = availableProducts.filter(product =>
-    product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    product.sku.toLowerCase().includes(searchTerm.toLowerCase())
+    (product.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (product.sku || '').toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const filteredStores = stores.filter(store => 
@@ -71,7 +56,7 @@ const StockTransfer = () => {
     setPinAction(() => async (pin) => {
       try {
         // Update product stock in from store (decrease)
-        const fromStoreResponse = await fetch(`http://localhost:3001/products/${selectedProduct.id}`, {
+        const fromStoreResponse = await apiFetch(`/products/${selectedProduct.id}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
@@ -84,7 +69,7 @@ const StockTransfer = () => {
 
         // Create or update product in to store (increase)
         // First check if product exists in to store
-        const toStoreProductsResponse = await fetch(`http://localhost:3001/products?storeId=${toStore}&name=${selectedProduct.name}`);
+        const toStoreProductsResponse = await apiFetch(`/products?storeId=${toStore}&name=${encodeURIComponent(selectedProduct.name)}`);
         let toStoreProduct = null;
         if (toStoreProductsResponse.ok) {
           const products = await toStoreProductsResponse.json();
@@ -93,7 +78,7 @@ const StockTransfer = () => {
 
         if (toStoreProduct) {
           // Update existing product in to store
-          await fetch(`http://localhost:3001/products/${toStoreProduct.id}`, {
+          await apiFetch(`/products/${toStoreProduct.id}`, {
             method: 'PATCH',
             headers: {
               'Content-Type': 'application/json',
@@ -104,13 +89,14 @@ const StockTransfer = () => {
           });
         } else {
           // Create new product in to store
-          await fetch('http://localhost:3001/products', {
+          await apiFetch('/products', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
               ...selectedProduct,
+              id: undefined,
               storeId: parseInt(toStore),
               stock: quantity,
               createdAt: new Date().toISOString().split('T')[0]
@@ -118,7 +104,25 @@ const StockTransfer = () => {
           });
         }
 
-        alert(`Transfer completed: ${quantity} units of ${selectedProduct.name} from Store ${fromStore} to Store ${toStore}`);
+        if (!fromStoreResponse.ok) throw new Error('Failed to update source stock');
+
+        await api.post('/stockTransfers', {
+          productId: selectedProduct.id,
+          product: selectedProduct.name,
+          quantity,
+          fromStoreId: fromStore,
+          toStoreId: toStore,
+          fromStore: storeName(fromStore),
+          toStore: storeName(toStore),
+          date: new Date().toISOString().split('T')[0],
+          timestamp: new Date().toISOString(),
+          status: 'completed',
+          initiatedBy: user?.name || user?.username || 'Unknown'
+        });
+
+        alert(`Transfer completed: ${quantity} units of ${selectedProduct.name} from ${storeName(fromStore)} to ${storeName(toStore)}`);
+        setSelectedProduct(null);
+        setQuantity(1);
         return { success: true };
       } catch (error) {
         console.error('Transfer error:', error);
@@ -130,32 +134,25 @@ const StockTransfer = () => {
     setShowPinModal(true);
   };
 
+  const updateTransferStatus = async (transferId, status) => {
+    try {
+      await api.patch(`/stockTransfers/${transferId}`, { status, [`${status}At`]: new Date().toISOString() });
+      alert(`Transfer ${status}`);
+      return { success: true };
+    } catch (err) {
+      alert(`Failed to update transfer: ${err.message}`);
+      return { success: false };
+    }
+  };
+
   const approveTransfer = (transferId) => {
-    setPinAction(() => async (pin) => {
-      // In a real app, you would verify the PIN with your backend
-      setTransfers(prev => 
-        prev.map(t => 
-          t.id === transferId ? { ...t, status: 'approved' } : t
-        )
-      );
-      alert('Transfer approved');
-      return { success: true }; // For demo purposes
-    });
+    setPinAction(() => async () => updateTransferStatus(transferId, 'approved'));
     
     setShowPinModal(true);
   };
 
   const completeTransfer = (transferId) => {
-    setPinAction(() => async (pin) => {
-      // In a real app, you would verify the PIN with your backend
-      setTransfers(prev => 
-        prev.map(t => 
-          t.id === transferId ? { ...t, status: 'completed' } : t
-        )
-      );
-      alert('Transfer completed');
-      return { success: true }; // For demo purposes
-    });
+    setPinAction(() => async () => updateTransferStatus(transferId, 'completed'));
     
     setShowPinModal(true);
   };

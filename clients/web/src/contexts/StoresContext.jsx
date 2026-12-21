@@ -1,4 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh, useStableSetter } from '../hooks/useLive';
+import { useAuth } from './AuthContext';
 
 const StoresContext = createContext();
 
@@ -13,22 +16,13 @@ export const useStores = () => {
 export const StoresProvider = ({ children }) => {
   const [stores, setStores] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [currentUser, setCurrentUser] = useState(null);
+  // Use the authenticated user from AuthContext (localStorage is empty in exploration mode)
+  const { user: currentUser } = useAuth();
+  const setStoresStable = useStableSetter(setStores);
 
-  // Load current user from localStorage
-  useEffect(() => {
-    const savedUser = localStorage.getItem('user');
-    if (savedUser) {
-      setCurrentUser(JSON.parse(savedUser));
-    }
-  }, []);
-
-  useEffect(() => {
-    // Load stores from localStorage or fetch from API
-    const loadStores = async () => {
+  const loadStores = useCallback(async () => {
       try {
-        // Simulate API call to get stores
-        const response = await fetch('http://localhost:3001/stores');
+        const response = await apiFetch('/stores');
         if (response.ok) {
           let data = await response.json();
 
@@ -45,26 +39,23 @@ export const StoresProvider = ({ children }) => {
             data = data.filter(store => currentUser.stores.includes(store.id));
           }
 
-          setStores(data);
+          setStoresStable(data);
         } else if (response.status === 404) {
           // If no stores exist in DB, initialize with empty array
-          setStores([]);
+          setStoresStable([]);
         } else {
-          // Handle other error statuses
           console.error('Error loading stores:', response.statusText);
-          setStores([]);
         }
       } catch (error) {
+        // Keep the last known list on transient network errors
         console.error('Error loading stores:', error);
-        // Initialize with empty array if there's an error
-        setStores([]);
       } finally {
         setLoading(false);
       }
-    };
+  }, [currentUser, setStoresStable]);
 
-    loadStores();
-  }, [currentUser]);
+  useEffect(() => { loadStores(); }, [loadStores]);
+  useLiveRefresh('stores', loadStores);
 
   const createStore = async (storeData) => {
     // Only admin and systems_admin can create stores
@@ -80,7 +71,7 @@ export const StoresProvider = ({ children }) => {
         createdAt: storeData.createdAt || new Date().toISOString()
       };
 
-      const response = await fetch('http://localhost:3001/stores', {
+      const response = await apiFetch('/stores', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -391,7 +382,7 @@ export const StoresProvider = ({ children }) => {
 
     try {
       for (const product of productsToCreate) {
-        await fetch('http://localhost:3001/products', {
+        await apiFetch('/products', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -407,7 +398,7 @@ export const StoresProvider = ({ children }) => {
 
   const updateStore = async (storeId, storeData) => {
     try {
-      const response = await fetch(`http://localhost:3001/stores/${storeId}`, {
+      const response = await apiFetch(`/stores/${storeId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'
@@ -431,7 +422,7 @@ export const StoresProvider = ({ children }) => {
 
   const deleteStore = async (storeId) => {
     try {
-      const response = await fetch(`http://localhost:3001/stores/${storeId}`, {
+      const response = await apiFetch(`/stores/${storeId}`, {
         method: 'DELETE'
       });
 
@@ -449,14 +440,14 @@ export const StoresProvider = ({ children }) => {
   const assignStoreToUser = async (userId, storeId) => {
     try {
       // First get the current user data
-      const userResponse = await fetch(`http://localhost:3001/users/${userId}`);
+      const userResponse = await apiFetch(`/users/${userId}`);
       if (!userResponse.ok) {
         return { success: false, message: 'Failed to fetch user data' };
       }
       const userData = await userResponse.json();
 
       // Update user to include the store
-      const response = await fetch(`http://localhost:3001/users/${userId}`, {
+      const response = await apiFetch(`/users/${userId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'
@@ -479,7 +470,7 @@ export const StoresProvider = ({ children }) => {
 
   const assignEngineerToStore = async (engineerId, storeId) => {
     try {
-      const userResponse = await fetch(`http://localhost:3001/users/${engineerId}`);
+      const userResponse = await apiFetch(`/users/${engineerId}`);
       if (!userResponse.ok) {
         return { success: false, message: 'Failed to fetch user data' };
       }
@@ -490,7 +481,7 @@ export const StoresProvider = ({ children }) => {
         return { success: false, message: 'Engineer already assigned to this store' };
       }
 
-      const response = await fetch(`http://localhost:3001/users/${engineerId}`, {
+      const response = await apiFetch(`/users/${engineerId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'
@@ -516,13 +507,13 @@ export const StoresProvider = ({ children }) => {
 
   const removeEngineerFromStore = async (engineerId, storeId) => {
     try {
-      const userResponse = await fetch(`http://localhost:3001/users/${engineerId}`);
+      const userResponse = await apiFetch(`/users/${engineerId}`);
       if (!userResponse.ok) {
         return { success: false, message: 'Failed to fetch user data' };
       }
       const userData = await userResponse.json();
 
-      const response = await fetch(`http://localhost:3001/users/${engineerId}`, {
+      const response = await apiFetch(`/users/${engineerId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json'

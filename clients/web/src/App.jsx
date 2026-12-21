@@ -1,5 +1,5 @@
 // src/App.jsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Shield } from 'lucide-react';
 import LoginPage from './components/LoginPage';
@@ -16,6 +16,7 @@ import Suppliers from './components/Suppliers';
 import Settings from './components/Settings';
 import Users from './components/Users';
 import Header from './components/Header';
+import ErrorBoundary from './components/ErrorBoundary';
 import Sidebar from './components/Sidebar';
 import ContactPage from './components/ContactPage';
 import MasterData from './components/MasterData';
@@ -31,8 +32,8 @@ import Layaway from './components/Layaway';
 import Bundles from './components/Bundles';
 import AuditLog from './components/AuditLog';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { InventoryProvider } from './contexts/InventoryContext';
-import { SalesProvider } from './contexts/SalesContext';
+import { InventoryProvider, useInventory } from './contexts/InventoryContext';
+import { SalesProvider, useSales } from './contexts/SalesContext';
 import { SuppliersProvider } from './contexts/SuppliersContext';
 import { AppSettingsProvider } from './contexts/AppSettingsContext';
 import { SupportTicketsProvider } from './contexts/SupportTicketsContext';
@@ -45,9 +46,22 @@ import Subscriptions from './components/Subscriptions';
 
 function AppContent() {
   const { user, isAuthenticated } = useAuth();
+  const { setSelectedStore: setInventoryStore } = useInventory();
+  const { setSelectedStoreId: setSalesStore } = useSales();
   const [activeView, setActiveView] = useState('company-dashboard'); // Changed to company dashboard
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectedStore, setSelectedStore] = useState(null);
+
+  // Scope inventory and sales data to the store the user entered
+  useEffect(() => {
+    setInventoryStore(selectedStore?.id ?? null);
+    setSalesStore(selectedStore?.id ?? null);
+  }, [selectedStore, setInventoryStore, setSalesStore]);
+
+  const exitStore = () => {
+    setSelectedStore(null);
+    setActiveView('company-dashboard');
+  };
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
@@ -63,12 +77,33 @@ function AppContent() {
     setActiveView('dashboard'); // Switch to store dashboard
   };
 
+  const engineerActivationView = () => {
+    // Only engineers and systems_admin can access engineer activation
+    if (user.role !== 'engineer' && user.role !== 'systems_admin') {
+      return (
+        <div className="p-6">
+          <div className="max-w-4xl mx-auto">
+            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-6 text-center">
+              <Shield className="h-12 w-12 mx-auto text-red-500 dark:text-red-400 mb-4" />
+              <h2 className="text-xl font-bold text-red-800 dark:text-red-200 mb-2">Access Denied</h2>
+              <p className="text-red-600 dark:text-red-300">
+                You don't have the required permissions to access this feature.
+                Only engineers and systems administrators can manage user trials and store assignments.
+              </p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return <EngineerActivation />;
+  };
+
   const renderActiveView = () => {
     // If a store is selected, show store-specific views
     if (selectedStore) {
       switch (activeView) {
         case 'dashboard':
-          return <Dashboard />;
+          return <Dashboard onNavigate={setActiveView} />;
         case 'inventory':
           return <Inventory />;
         case 'pos': // UPDATED ROUTE NAME
@@ -88,7 +123,7 @@ function AppContent() {
         case 'contact':
           return <ContactPage />;
         case 'master-data':
-          return <MasterData />; // This will now be the store-specific master data
+          return <MasterData onNavigate={setActiveView} />; // store-specific master data
         case 'expenses':
           return <Expenses />;
         case 'cashier-shifts':
@@ -105,35 +140,20 @@ function AppContent() {
           return <Subscriptions />;
         case 'support-queries':
           return <AdminSupportPanel user={user} />;
+        case 'engineer-activation':
+          return engineerActivationView();
         default:
-          return <Dashboard />;
+          return <Dashboard onNavigate={setActiveView} />;
       }
     } else {
       // Show company-wide views when no store is selected
       switch (activeView) {
         case 'company-dashboard':
-          return <CompanyDashboard onSelectStore={handleSelectStore} />;
+          return <CompanyDashboard onSelectStore={handleSelectStore} onNavigate={setActiveView} />;
         case 'master-control': // NEW ROUTE for company-wide master control
-          return <MasterControl />;
+          return <MasterControl onNavigate={setActiveView} />;
         case 'engineer-activation':
-          // Only engineers and systems_admin can access engineer activation
-          if (user.role !== 'engineer' && user.role !== 'systems_admin') {
-            return (
-              <div className="p-6">
-                <div className="max-w-4xl mx-auto">
-                  <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-6 text-center">
-                    <Shield className="h-12 w-12 mx-auto text-red-500 dark:text-red-400 mb-4" />
-                    <h2 className="text-xl font-bold text-red-800 dark:text-red-200 mb-2">Access Denied</h2>
-                    <p className="text-red-600 dark:text-red-300">
-                      You don't have the required permissions to access this feature.
-                      Only engineers and systems administrators can manage user trials and store assignments.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            );
-          }
-          return <EngineerActivation />;
+          return engineerActivationView();
         case 'stores': // 👈 STORES MANAGEMENT (when no store selected)
           return <StoresManagement />;
         case 'support-queries':
@@ -143,7 +163,7 @@ function AppContent() {
         case 'settings':
           return <Settings />;
         default:
-          return <CompanyDashboard onSelectStore={handleSelectStore} />;
+          return <CompanyDashboard onSelectStore={handleSelectStore} onNavigate={setActiveView} />;
       }
     }
   };
@@ -155,7 +175,7 @@ function AppContent() {
         onMenuClick={() => setSidebarOpen(true)}
         setActiveView={setActiveView}
         selectedStore={selectedStore} // Pass selected store to header
-        onStoreChange={(store) => setSelectedStore(store)} // Allow changing store from header
+        onStoreChange={(store) => (store ? setSelectedStore(store) : exitStore())} // null = back to company view
       />
 
       <div className="flex">
@@ -170,7 +190,9 @@ function AppContent() {
 
         <main className="flex-1 lg:ml-64 pt-16">
           <div className="p-4 lg:p-6">
-            {renderActiveView()}
+            <ErrorBoundary key={`${selectedStore?.id ?? 'company'}-${activeView}`}>
+              {renderActiveView()}
+            </ErrorBoundary>
           </div>
         </main>
       </div>

@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh } from '../hooks/useLive';
 import {
   Calculator, Search, ShoppingCart, Package, Plus, Minus, Trash2, Receipt,
   Camera, Smartphone, Banknote, CreditCard, X, Star, User, AlertCircle, Gift, Layers
@@ -18,7 +20,7 @@ const PAYMENT_METHODS = [
 ];
 
 const PointOfSale = () => {
-  const { products, loading: invLoading, updateStock } = useInventory();
+  const { products, loading: invLoading, updateStock, selectedStoreId } = useInventory();
   const { loading: salesLoading } = useSales();
   const { user } = useAuth();
   const { settings } = useAppSettings();
@@ -67,12 +69,15 @@ const PointOfSale = () => {
   const scanInputRef = useRef(null);
 
   // Load bundles
-  useEffect(() => {
-    fetch('http://localhost:3001/bundles')
-      .then(r => r.ok ? r.json() : [])
-      .then(setBundles)
-      .catch(() => setBundles([]));
+  const fetchBundles = useCallback(() => {
+    apiFetch('/bundles')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (data) setBundles(data); })
+      .catch(e => console.error('Failed to fetch bundles:', e));
   }, []);
+
+  useEffect(() => { fetchBundles(); }, [fetchBundles]);
+  useLiveRefresh('bundles', fetchBundles);
 
   // Auto-lookup customer by phone
   useEffect(() => {
@@ -212,11 +217,11 @@ const PointOfSale = () => {
       cashierName: user?.name || user?.username,
       timestamp: new Date().toISOString(),
       date: new Date().toISOString().split('T')[0],
-      storeId: user?.stores?.[0] || null
+      storeId: selectedStoreId || user?.stores?.[0] || null
     };
 
     // Post sale to json-server
-    const res = await fetch('http://localhost:3001/sales', {
+    const res = await apiFetch('/sales', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(saleData)
@@ -229,7 +234,7 @@ const PointOfSale = () => {
       if (!item._isBundle) {
         const product = products.find(p => p.id === item.id);
         if (product) {
-          await fetch(`http://localhost:3001/products/${item.id}`, {
+          await apiFetch(`/products/${item.id}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ stock: Math.max(0, product.stock - item.quantity) })

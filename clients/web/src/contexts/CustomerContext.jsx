@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh, useStableSetter } from '../hooks/useLive';
 
 const CustomerContext = createContext();
 
@@ -8,28 +10,29 @@ export const useCustomers = () => {
   return context;
 };
 
-const API = 'http://localhost:3001';
 
 export const CustomerProvider = ({ children }) => {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const setCustomersStable = useStableSetter(setCustomers);
 
   const fetchCustomers = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/customers`);
-      if (res.ok) setCustomers(await res.json());
-    } catch {
-      setCustomers([]);
+      const res = await apiFetch(`/customers`);
+      if (res.ok) setCustomersStable(await res.json());
+    } catch (e) {
+      console.error('Failed to fetch customers:', e);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setCustomersStable]);
 
   useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
+  useLiveRefresh('customers', fetchCustomers);
 
   const addCustomer = async (data) => {
     try {
-      const res = await fetch(`${API}/customers`, {
+      const res = await apiFetch(`/customers`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...data, totalSpend: 0, pointsBalance: 0, createdAt: new Date().toISOString().split('T')[0] })
@@ -45,7 +48,7 @@ export const CustomerProvider = ({ children }) => {
 
   const updateCustomer = async (id, data) => {
     try {
-      const res = await fetch(`${API}/customers/${id}`, {
+      const res = await apiFetch(`/customers/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -61,7 +64,7 @@ export const CustomerProvider = ({ children }) => {
 
   const deleteCustomer = async (id) => {
     try {
-      const res = await fetch(`${API}/customers/${id}`, { method: 'DELETE' });
+      const res = await apiFetch(`/customers/${id}`, { method: 'DELETE' });
       if (res.ok) {
         setCustomers(prev => prev.filter(c => c.id !== id));
         return { success: true };

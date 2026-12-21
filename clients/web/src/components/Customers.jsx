@@ -145,9 +145,9 @@ const Customers = () => {
                   <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">{c.createdAt}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <button onClick={() => openView(c)} className="text-blue-600 hover:text-blue-800 dark:text-blue-400"><Eye className="h-4 w-4" /></button>
-                      <button onClick={() => openEdit(c)} className="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400"><Edit2 className="h-4 w-4" /></button>
-                      <button onClick={() => handleDelete(c)} className="text-red-600 hover:text-red-800 dark:text-red-400"><Trash2 className="h-4 w-4" /></button>
+                      <button title="View" aria-label="View" onClick={() => openView(c)} className="text-blue-600 hover:text-blue-800 dark:text-blue-400"><Eye className="h-4 w-4" aria-hidden="true" /></button>
+                      <button title="Edit" aria-label="Edit" onClick={() => openEdit(c)} className="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400"><Edit2 className="h-4 w-4" aria-hidden="true" /></button>
+                      <button title="Delete" aria-label="Delete" onClick={() => handleDelete(c)} className="text-red-600 hover:text-red-800 dark:text-red-400"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
                     </div>
                   </td>
                 </tr>

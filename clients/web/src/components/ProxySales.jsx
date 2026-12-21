@@ -7,7 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import PinVerificationModal from './PinVerificationModal';
 
 const ProxySales = () => {
-  const { products, loading: inventoryLoading, selectedStoreId } = useInventory();
+  const { products, loading: inventoryLoading, selectedStoreId, updateStock } = useInventory();
   const { createSale, loading: salesLoading } = useSales();
   const { stores, loading: storesLoading } = useStores();
   const { user } = useAuth();
@@ -46,7 +46,7 @@ const ProxySales = () => {
           : item
       ));
     } else {
-      setCart([...cart, { ...product, quantity: 1 }]);
+      setCart([...cart, { ...product, price: Number(product.price ?? product.sellingPrice) || 0, quantity: 1 }]);
     }
   };
 
@@ -91,7 +91,10 @@ const ProxySales = () => {
       discount: discountAmount,
       total,
       userId: user.id,
+      cashierName: user.name || user.username,
+      customerName: customerInfo.name || 'Walk-in Customer',
       timestamp: new Date().toISOString(),
+      storeId: sellingStore ? Number(sellingStore) : null,
       sellingStoreId: sellingStore,
       supplyingStoreId: supplyingStore,
       isProxySale: true
@@ -99,6 +102,11 @@ const ProxySales = () => {
 
     const result = await createSale(saleData);
     if (result.success) {
+      // Deduct the goods from the supplying store's stock
+      for (const item of cart) {
+        const product = products.find(p => p.id === item.id);
+        if (product) await updateStock(product.id, Math.max(0, (product.stock || 0) - item.quantity));
+      }
       alert('Proxy sale completed successfully!');
       // Reset the form
       setCart([]);
@@ -110,8 +118,8 @@ const ProxySales = () => {
     } else {
       alert(result.message);
     }
-    
-    return { success: true }; // For demo purposes
+
+    return result;
   };
 
   const processProxySale = () => {
@@ -212,7 +220,7 @@ const ProxySales = () => {
                       <h3 className="font-medium text-gray-900 dark:text-white">{product.name}</h3>
                       <p className="text-sm text-gray-500 dark:text-gray-400">{product.sku}</p>
                     </div>
-                    <span className="font-semibold text-gray-900 dark:text-white">${product.price}</span>
+                    <span className="font-semibold text-gray-900 dark:text-white">${Number(product.price ?? product.sellingPrice ?? 0).toFixed(2)}</span>
                   </div>
                   <div className="mt-2 flex items-center text-sm text-gray-600 dark:text-gray-400">
                     <Package className="h-4 w-4 mr-1" />

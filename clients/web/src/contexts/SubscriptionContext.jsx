@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../lib/api';
+import { useLiveRefresh, useStableSetter } from '../hooks/useLive';
 import { useAuth } from './AuthContext';
 
 const SubscriptionContext = createContext();
@@ -9,7 +11,6 @@ export const useSubscription = () => {
   return ctx;
 };
 
-const API = 'http://localhost:3001';
 
 export const SubscriptionProvider = ({ children }) => {
   const { user } = useAuth();
@@ -17,19 +18,23 @@ export const SubscriptionProvider = ({ children }) => {
   const [subscriptions, setSubscriptions] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const setPlansStable = useStableSetter(setPlans);
+  const setSubscriptionsStable = useStableSetter(setSubscriptions);
+
   const fetchAll = useCallback(async () => {
     try {
       const [plansRes, subsRes] = await Promise.all([
-        fetch(`${API}/subscriptionPlans`),
-        fetch(`${API}/subscriptions`)
+        apiFetch(`/subscriptionPlans`),
+        apiFetch(`/subscriptions`)
       ]);
-      if (plansRes.ok) setPlans(await plansRes.json());
-      if (subsRes.ok) setSubscriptions(await subsRes.json());
+      if (plansRes.ok) setPlansStable(await plansRes.json());
+      if (subsRes.ok) setSubscriptionsStable(await subsRes.json());
     } catch { /* use defaults */ }
     finally { setLoading(false); }
-  }, []);
+  }, [setPlansStable, setSubscriptionsStable]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
+  useLiveRefresh(['subscriptions', 'subscriptionPlans'], fetchAll);
 
   // The active subscription for the current user's company
   const activeSubscription = subscriptions.find(s =>
@@ -65,12 +70,12 @@ export const SubscriptionProvider = ({ children }) => {
     try {
       let res;
       if (existing) {
-        res = await fetch(`${API}/subscriptions/${existing.id}`, {
+        res = await apiFetch(`/subscriptions/${existing.id}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...existing, ...payload })
         });
       } else {
-        res = await fetch(`${API}/subscriptions`, {
+        res = await apiFetch(`/subscriptions`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
@@ -82,7 +87,7 @@ export const SubscriptionProvider = ({ children }) => {
 
   const cancelSubscription = async (subscriptionId) => {
     try {
-      const res = await fetch(`${API}/subscriptions/${subscriptionId}`, {
+      const res = await apiFetch(`/subscriptions/${subscriptionId}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'cancelled' })
       });

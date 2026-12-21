@@ -12,7 +12,7 @@
 ### 1. Clone Repository
 
 ```bash
-git clone https://github.com/PhoenixAlgo369/MENOTIPUS-STORE-MIS.git
+git clone https://github.com/irunguvincent934-sys/MENOTIPUS-STORE-MIS.git
 cd MENOTIPUS-STORE-MIS
 ```
 
