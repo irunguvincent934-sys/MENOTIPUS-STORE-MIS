@@ -2681,5 +2681,97 @@
       "notes": "Demo account",
       "createdAt": "2026-06-01T00:00:00.000Z"
     }
+  ],
+  "expenses": [
+    {
+      "id": 1,
+      "date": "2024-12-21",
+      "type": "shipping",
+      "category": "Shipping & Logistics",
+      "description": "Delivery charges for inventory shipment",
+      "amount": 250.00,
+      "vendor": "Express Courier Service",
+      "receiptNumber": "EXP-001",
+      "paidBy": "Company Account",
+      "status": "approved",
+      "addedBy": "John Admin",
+      "createdAt": "2024-12-21 10:30:00",
+      "attachments": ["invoice.pdf"]
+    },
+    {
+      "id": 2,
+      "date": "2024-12-20",
+      "type": "tax",
+      "category": "VAT Payment",
+      "description": "Monthly VAT payment to KRA",
+      "amount": 1200.00,
+      "vendor": "Kenya Revenue Authority",
+      "receiptNumber": "KRA-2024-12",
+      "paidBy": "Company Account",
+      "status": "paid",
+      "addedBy": "Jane Manager",
+      "createdAt": "2024-12-20 14:15:00",
+      "attachments": ["vat_return.pdf"]
+    },
+    {
+      "id": 3,
+      "date": "2024-12-19",
+      "type": "miscellaneous",
+      "category": "Staff Lunch",
+      "description": "Team lunch for end of quarter celebration",
+      "amount": 85.50,
+      "vendor": "Local Restaurant",
+      "receiptNumber": "LNC-019",
+      "paidBy": "Cash",
+      "status": "approved",
+      "addedBy": "Bob Supervisor",
+      "createdAt": "2024-12-19 13:45:00",
+      "attachments": ["receipt.jpg"]
+    },
+    {
+      "id": 4,
+      "date": "2026-12-01",
+      "type": "utilities",
+      "category": "Electricity",
+      "description": "Monthly electricity bill - Main Store",
+      "amount": 4500.00,
+      "vendor": "Kenya Power",
+      "receiptNumber": "KPLC-2026-12",
+      "paidBy": "M-Pesa",
+      "status": "paid",
+      "addedBy": "John Admin",
+      "createdAt": "2026-12-01 09:00:00",
+      "attachments": []
+    },
+    {
+      "id": 5,
+      "date": "2026-12-05",
+      "type": "transport",
+      "category": "Transport",
+      "description": "Stock pickup from supplier warehouse",
+      "amount": 1800.00,
+      "vendor": "Local Transporter",
+      "receiptNumber": "TRN-1205",
+      "paidBy": "Cash",
+      "status": "approved",
+      "addedBy": "Jane Manager",
+      "createdAt": "2026-12-05 11:20:00",
+      "attachments": []
+    },
+    {
+      "id": 6,
+      "date": "2026-12-10",
+      "type": "office",
+      "category": "Office Supplies",
+      "description": "Receipt paper rolls and stationery",
+      "amount": 950.00,
+      "vendor": "Stationery Mart",
+      "receiptNumber": "OFS-1210",
+      "paidBy": "Company Account",
+      "status": "pending",
+      "addedBy": "Bob Supervisor",
+      "createdAt": "2026-12-10 15:45:00",
+      "attachments": []
+    }
   ]
 }
