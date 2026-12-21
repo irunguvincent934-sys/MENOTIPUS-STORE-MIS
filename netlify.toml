@@ -1,0 +1,15 @@
+# The repository root is a Python Flask API; the deployable static site is the
+# Vite + React frontend in clients/web.
+[build]
+  base = "clients/web"
+  command = "npm ci --no-audit --no-fund && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Single-page app fallback so React Router deep links (e.g. /inventory) work on reload.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
