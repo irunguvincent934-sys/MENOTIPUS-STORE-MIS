@@ -1,0 +1,19 @@
+# Netlify hosts only the React frontend (clients/web).
+# Building from clients/web keeps Netlify from installing the backend's
+# requirements.txt, which needs Python 3.9+ and isn't used by the site.
+[build]
+  base = "clients/web"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Once the Flask backend is hosted, forward the data API to it
+# (or set VITE_API_URL=https://<backend-host>/data in the site's settings):
+#
+# [[redirects]]
+#   from = "/data/*"
+#   to = "https://<backend-host>/data/:splat"
+#   status = 200
+#   force = true
