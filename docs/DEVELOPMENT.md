@@ -56,6 +56,11 @@ npm install
 npm run dev
 ```
 
+The dev server proxies `/data` (the web client's data API, `app/data_api.py`) and `/api` to the
+Flask backend on `http://localhost:5000`, so start the backend first. `python init_db.py` seeds the
+client's collections from `clients/web/db.json` on first run. To point at another backend set
+`BACKEND_URL`; set `DATA_API_REQUIRE_AUTH=true` on the backend to require a login token.
+
 ## Code Style
 
 ### Python

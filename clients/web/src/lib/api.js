@@ -1,10 +1,27 @@
-// Single place for talking to the json-server backend (db.json).
-// - API_URL can be overridden with VITE_API_URL.
+// Single place for talking to the Flask backend's document API (/data, see app/data_api.py).
+// - API_URL can be overridden with VITE_API_URL. In dev, Vite proxies /data to Flask;
+//   in Docker, nginx does.
+// - The JWT from login (if any) is sent with every request.
 // - apiFetch() has the same signature as fetch(), but takes a path ("/products")
 //   and, after any successful write, broadcasts which collection changed so every
 //   mounted view (in this tab and in other tabs) can refresh itself.
 
-export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3001').replace(/\/$/, '');
+export const API_URL = (import.meta.env.VITE_API_URL || '/data').replace(/\/$/, '');
+
+const TOKEN_KEY = 'accessToken';
+export const setAuthToken = (token) => {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch { /* storage unavailable: requests just go without a token */ }
+};
+const withAuth = (headers) => {
+  const h = new Headers(headers);
+  let token = null;
+  try { token = localStorage.getItem(TOKEN_KEY); } catch { /* storage unavailable */ }
+  if (token) h.set('Authorization', `Bearer ${token}`);
+  return h;
+};
 
 const listeners = new Set();
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('menotipus-data') : null;
@@ -45,7 +62,7 @@ const summarize = (data) => {
 
 const recordAudit = async (method, path, res, requestBody) => {
   const resource = resourceOf(path);
-  if (resource === 'auditLog') return;
+  if (resource === 'auditLog' || resource === 'auth') return;
   let body = null;
   try { body = res.status === 204 ? null : await res.clone().json(); } catch { /* no JSON body */ }
   let sent = null;
@@ -57,7 +74,7 @@ const recordAudit = async (method, path, res, requestBody) => {
   try {
     await fetch(`${API_URL}/auditLog`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: withAuth({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         userId: auditActor?.id ?? null,
         userName: auditActor?.name || auditActor?.username || 'Anonymous',
@@ -74,7 +91,7 @@ const recordAudit = async (method, path, res, requestBody) => {
 };
 
 export const apiFetch = async (path, options = {}) => {
-  const res = await fetch(`${API_URL}${path}`, options);
+  const res = await fetch(`${API_URL}${path}`, { ...options, headers: withAuth(options.headers) });
   const method = (options.method || 'GET').toUpperCase();
   if (res.ok && method !== 'GET') {
     notifyDataChange(resourceOf(path));

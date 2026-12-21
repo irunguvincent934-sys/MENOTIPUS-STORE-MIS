@@ -354,3 +354,15 @@ class SaleItem(db.Model):
             "unit": self.unit,
             "subtotal": float(self.subtotal) if self.subtotal else 0,
         }
+
+
+class Record(db.Model):
+    """A JSON document in one of the web client's collections (see app/data_api.py)."""
+
+    __tablename__ = "records"
+    __table_args__ = (db.UniqueConstraint("collection", "rid"),)
+
+    pk = db.Column(db.Integer, primary_key=True)
+    collection = db.Column(db.String(50), nullable=False, index=True)
+    rid = db.Column(db.String(64), nullable=False)  # the document's "id", as text
+    data = db.Column(db.JSON, nullable=False)

@@ -20,6 +20,10 @@ def init_db():
         db.create_all()
         print("Tables created successfully!")
         
+        # Web client data (clients/web/db.json) -> records table, first run only
+        from app.data_api import seed_from_file
+        print(f"Seeded {seed_from_file()} web client documents.")
+
         # Check if data already exists
         if User.query.first():
             print("Database already has data. Skipping seed.")

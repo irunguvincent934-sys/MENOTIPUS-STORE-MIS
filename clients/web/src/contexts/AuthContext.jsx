@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { apiFetch } from '../lib/api';
+import { apiFetch, setAuthToken } from '../lib/api';
 
 const AuthContext = createContext();
 
@@ -89,15 +89,13 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (username, password) => {
     try {
-      const response = await apiFetch('/users');
-      const users = await response.json();
-
-      // Find user by email or username
-      const foundUser = users.find(u =>
-        (u.email === username || u.username === username) &&
-        u.password === password &&
-        u.status === 'active' // Only allow active users to login
-      );
+      // The backend checks the password (stored hashed) and the account status
+      const response = await apiFetch('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const { access_token: token, user: foundUser } = response.ok ? await response.json() : {};
 
       if (foundUser) {
         // Check trial period - skip for admin, systems_admin, and engineer roles
@@ -114,10 +112,10 @@ export const AuthProvider = ({ children }) => {
           }
         }
 
-        const { password: _, ...userWithoutPassword } = foundUser;
-        setUser(userWithoutPassword);
+        setAuthToken(token);
+        setUser(foundUser);
         setIsAuthenticated(true);
-        localStorage.setItem('user', JSON.stringify(userWithoutPassword));
+        localStorage.setItem('user', JSON.stringify(foundUser));
         return { success: true };
       }
       return { success: false, message: 'Invalid credentials or account not active' };
@@ -235,6 +233,7 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setIsAuthenticated(false);
     localStorage.removeItem('user');
+    setAuthToken(null);
   };
 
   const hasPermission = (module, action) => {

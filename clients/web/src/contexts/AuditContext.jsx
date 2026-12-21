@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useCallback, useEffect } from 'react';
 import { useAuth } from './AuthContext';
-import { API_URL, notifyDataChange, setAuditActor } from '../lib/api';
+import { apiFetch, setAuditActor } from '../lib/api';
 
 const AuditContext = createContext();
 
@@ -19,7 +19,7 @@ export const AuditProvider = ({ children }) => {
   // Manual entries for events that are not API writes (e.g. LOGIN)
   const logAction = useCallback(async ({ action, resource, resourceId, oldValue, newValue }) => {
     try {
-      await fetch(`${API_URL}/auditLog`, {
+      await apiFetch('/auditLog', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -33,7 +33,6 @@ export const AuditProvider = ({ children }) => {
           timestamp: new Date().toISOString()
         })
       });
-      notifyDataChange('auditLog');
     } catch (e) {
       // Audit log failures should not break the app
     }

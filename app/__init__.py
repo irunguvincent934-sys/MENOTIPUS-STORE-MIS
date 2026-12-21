@@ -131,6 +131,15 @@ def create_app(config_object=None):
 
     app.register_blueprint(api_bp, url_prefix="/api")
 
+    # JSON document API the web client talks to
+    from app.data_api import data_bp
+
+    app.config.setdefault(
+        "DATA_API_REQUIRE_AUTH",
+        os.getenv("DATA_API_REQUIRE_AUTH", "false").lower() == "true",
+    )
+    app.register_blueprint(data_bp, url_prefix="/data")
+
     # Health check endpoint
     @app.route("/health")
     def health_check():
