@@ -130,11 +130,13 @@ const PointOfSale = () => {
     setCart(cart.map(i => i._cartKey === key ? { ...i, quantity: qty } : i));
   };
 
-  const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
-  const taxAmount = (subtotal * taxRate) / 100;
-  const discountAmount = (subtotal * discount) / 100;
-  const pointsDiscount = redeemPoints && linkedCustomer ? Math.min(linkedCustomer.pointsBalance, subtotal * 0.1) : 0;
-  const total = Math.max(0, subtotal + taxAmount - discountAmount - pointsDiscount);
+  // Round every money amount to cents so stored totals match the receipt
+  const cents = (n) => Math.round(n * 100) / 100;
+  const subtotal = cents(cart.reduce((s, i) => s + i.price * i.quantity, 0));
+  const taxAmount = cents((subtotal * taxRate) / 100);
+  const discountAmount = cents((subtotal * discount) / 100);
+  const pointsDiscount = redeemPoints && linkedCustomer ? cents(Math.min(linkedCustomer.pointsBalance, subtotal * 0.1)) : 0;
+  const total = cents(Math.max(0, subtotal + taxAmount - discountAmount - pointsDiscount));
 
   const splitTotal = splitPayments.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
   const splitRemaining = total - splitTotal;
@@ -199,7 +201,7 @@ const PointOfSale = () => {
         productName: item.name,
         quantity: item.quantity,
         price: item.price,
-        total: item.price * item.quantity,
+        total: cents(item.price * item.quantity),
         isBundle: item._isBundle || false
       })),
       customer: { name: linkedCustomer?.name || '', phone: customerPhone, email: linkedCustomer?.email || '' },
