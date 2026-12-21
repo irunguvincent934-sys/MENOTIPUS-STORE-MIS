@@ -22,6 +22,9 @@ marshmallow==3.26.2
 marshmallow-sqlalchemy==1.0.0
 flask-marshmallow==1.1.0
 
+# Production server (wsgi.py)
+gunicorn==27.0.1
+
 # Utilities
 flask-cors==6.0.5
 python-dotenv==1.2.4

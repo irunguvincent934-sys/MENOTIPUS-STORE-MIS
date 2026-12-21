@@ -114,10 +114,15 @@ Netlify builds only the frontend, using `netlify.toml` (base `clients/web`, outp
 
 **Known limitation:** the deployed site has no hosted backend yet. The frontend sends data requests to
 `/data` on its own domain, and Netlify hosts only static files, so pages load but data, login and saving
-don't work. To fix it, run the Flask backend (`docker/Dockerfile.backend`, with Postgres) on a server, then
-either set `VITE_API_URL` to `https://<backend-host>/data` in Netlify's build settings, or uncomment the
-`/data/*` redirect in `netlify.toml` and fill in the backend's URL. Locally, run `python init_db.py` and
-`python run.py`, then `npm run dev`; the dev server forwards `/data` to the backend.
+don't work. To fix it:
+
+1. Host the Flask backend and Postgres on Render: **New → Blueprint**, pick this repo. `render.yaml`
+   builds `docker/Dockerfile.backend`, seeds `clients/web/db.json` on first run and serves with gunicorn.
+2. Copy the backend's URL (e.g. `https://menotipus-backend.onrender.com`), uncomment the `/data/*`
+   redirect in `netlify.toml`, put the URL in it, and push. Netlify then forwards `/data` to the backend.
+
+Locally, run `python init_db.py` and `python run.py`, then `npm run dev`; the dev server forwards `/data`
+to the backend.
 
 ## 📦 API Endpoints
 

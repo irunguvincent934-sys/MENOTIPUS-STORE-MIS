@@ -26,6 +26,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code
 COPY app/ ./app/
 COPY run.py .
+COPY wsgi.py .
 COPY init_db.py .
 # Seed data for the web client's collections (read by init_db.py)
 COPY clients/web/db.json ./clients/web/db.json
